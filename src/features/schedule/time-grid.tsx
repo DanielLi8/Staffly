@@ -285,7 +285,7 @@ function ShiftSegmentBlock({
           )}
         >
           <span className={cn("opacity-90", wide ? "min-w-0 truncate" : "shrink-0")}>
-            {wide ? `${shift.department.name}${shift.unit ? ` · Unit ${shift.unit}` : ""}` : shift.department.code}
+            {wide ? `${shift.department.name}${shift.unit ? `, Unit ${shift.unit}` : ""}` : shift.department.code}
           </span>
           {/* In flow, never over the times: a 46px phone column has no spare corner. */}
           {conflict && <ConflictBadge />}

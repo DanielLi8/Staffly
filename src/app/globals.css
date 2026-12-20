@@ -1,3 +1,9 @@
+/* Hallmark · checked: 2026-12-19 · genre: modern-minimal (inferred) · shape: app screen · design.md: DESIGN.md (locked)
+ * floor: fixed 63 (meta strings, arrow links), 34 (overflow-x clip), 48 (stripe colours as tokens), 19 (step labels)
+ * kept by DESIGN.md: 67 (uppercase micro-labels, its Label style) · 19 for time ranges (an en dash is the range mark)
+ * structural: printed, not rebuilt: 4 (cards inside the callout and bidder cards), missing loading and error states
+ * built: the project · redesign: polish · v2.0.0 */
+/* Hallmark · waive 64 · demo passwords in the dev-only login box are literal strings to type, so mono marks them as such */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -7,6 +13,27 @@
     --color-primary: 59 36 97;
     --color-accent: 196 18 48;
     --color-background: 248 249 251;
+    /* Schedule "not available" stripes (DESIGN.md, The Schedule Color Rule). */
+    --color-unavailable-fill: theme("colors.slate.100");
+    --color-unavailable-stripe: theme("colors.slate.300");
+    --color-unavailable-strong-fill: theme("colors.slate.200");
+    --color-unavailable-strong-stripe: theme("colors.slate.400");
+  }
+
+  /* Safety net: nothing can widen the page past the viewport. clip, not hidden,
+     so the sticky top bar keeps working. */
+  html,
+  body {
+    overflow-x: clip;
+  }
+
+  html {
+    scrollbar-color: theme("colors.slate.300") transparent;
+  }
+
+  ::selection {
+    background-color: theme("colors.primary.100");
+    color: theme("colors.primary.900");
   }
 
   * {
@@ -15,6 +42,7 @@
 
   body {
     @apply bg-staffly-bg font-sans text-base text-neutral-900 antialiased;
+    caret-color: theme("colors.primary.700");
   }
 
   /* Native radios and checkboxes take the brand color instead of the browser's blue. */
@@ -36,6 +64,7 @@
 @layer components {
   .page-title {
     @apply text-2xl md:text-3xl font-normal text-primary-700 font-display tracking-tight;
+    text-wrap: balance;
   }
 
   .section-title {
@@ -79,13 +108,17 @@
      is slate diagonal stripes, never clinical red. `-strong` is for small
      swatches and thin bars where the lighter stripes would vanish. */
   .bg-unavailable {
-    background-color: #f1f5f9;
-    background-image: repeating-linear-gradient(135deg, #cbd5e1 0 2px, transparent 2px 7px);
+    background-color: var(--color-unavailable-fill);
+    background-image: repeating-linear-gradient(135deg, var(--color-unavailable-stripe) 0 2px, transparent 2px 7px);
   }
 
   .bg-unavailable-strong {
-    background-color: #e2e8f0;
-    background-image: repeating-linear-gradient(135deg, #94a3b8 0 2px, transparent 2px 5px);
+    background-color: var(--color-unavailable-strong-fill);
+    background-image: repeating-linear-gradient(
+      135deg,
+      var(--color-unavailable-strong-stripe) 0 2px,
+      transparent 2px 5px
+    );
   }
 
   .pill-muted {

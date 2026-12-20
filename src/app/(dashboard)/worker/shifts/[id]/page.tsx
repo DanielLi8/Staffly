@@ -76,7 +76,7 @@ export default async function WorkerShiftDetailPage({ params }: { params: { id: 
           <ShiftStatusBadge status={shift.status} />
         </div>
         <p className="text-sm text-neutral-500 mt-1">
-          Unit {shift.unit} · {shift.department.name} ({shift.department.code})
+          Unit {shift.unit}, {shift.department.name} ({shift.department.code})
         </p>
       </div>
 

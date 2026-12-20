@@ -61,12 +61,12 @@ export function AdminApprovalsList({ requests }: { requests: PendingShiftSwapApp
             </div>
             <div className="text-xs text-neutral-500 space-y-1">
               <p>
-                {r.requesterName} gives up: {hospitalWeekday(r.giveShift.startsAt)}, {hospitalMonthDay(r.giveShift.startsAt)} ·{" "}
-                {formatShiftRange(r.giveShift.startsAt, r.giveShift.endsAt)} · {r.giveShift.departmentName} ({r.giveShift.roleNeeded})
+                {r.requesterName} gives up: {hospitalWeekday(r.giveShift.startsAt)}, {hospitalMonthDay(r.giveShift.startsAt)},{" "}
+                {formatShiftRange(r.giveShift.startsAt, r.giveShift.endsAt)}, {r.giveShift.departmentName} ({r.giveShift.roleNeeded})
               </p>
               {r.receiveShift && (
                 <p>
-                  {r.targetName} gives up: {hospitalWeekday(r.receiveShift.startsAt)}, {hospitalMonthDay(r.receiveShift.startsAt)} ·{" "}
+                  {r.targetName} gives up: {hospitalWeekday(r.receiveShift.startsAt)}, {hospitalMonthDay(r.receiveShift.startsAt)},{" "}
                   {formatShiftRange(r.receiveShift.startsAt, r.receiveShift.endsAt)}
                 </p>
               )}

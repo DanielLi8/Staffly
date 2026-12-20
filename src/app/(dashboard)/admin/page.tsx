@@ -97,10 +97,10 @@ function AssignedRow({ shift }: { shift: ShiftWithRelations }) {
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-neutral-900 truncate">
-            {shift.department.name} <span className="font-normal text-neutral-500">· {shift.roleNeeded}</span>
+            {shift.department.name} <span className="ml-1.5 font-normal text-neutral-500">{shift.roleNeeded}</span>
           </p>
           <p className="text-xs text-neutral-500 tabular-nums">
-            {formatCalendarDay(shift.startsAt)} · {formatShiftRange(shift.startsAt, shift.endsAt)}
+            {formatCalendarDay(shift.startsAt)}, {formatShiftRange(shift.startsAt, shift.endsAt)}
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">

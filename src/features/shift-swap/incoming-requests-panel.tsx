@@ -60,12 +60,12 @@ export function IncomingRequestsPanel({ requests }: { requests: IncomingShiftSwa
                   {r.requesterName} wants a {KIND_LABEL[r.kind]}
                 </p>
                 <p className="text-xs text-neutral-500 mt-0.5">
-                  Their shift: {hospitalWeekday(r.giveShift.startsAt)}, {hospitalMonthDay(r.giveShift.startsAt)} ·{" "}
-                  {formatShiftRange(r.giveShift.startsAt, r.giveShift.endsAt)} · {r.giveShift.departmentName} ({r.giveShift.roleNeeded})
+                  Their shift: {hospitalWeekday(r.giveShift.startsAt)}, {hospitalMonthDay(r.giveShift.startsAt)},{" "}
+                  {formatShiftRange(r.giveShift.startsAt, r.giveShift.endsAt)}, {r.giveShift.departmentName} ({r.giveShift.roleNeeded})
                 </p>
                 {r.receiveShift && (
                   <p className="text-xs text-neutral-500 mt-0.5">
-                    In exchange for your shift: {hospitalWeekday(r.receiveShift.startsAt)}, {hospitalMonthDay(r.receiveShift.startsAt)} ·{" "}
+                    In exchange for your shift: {hospitalWeekday(r.receiveShift.startsAt)}, {hospitalMonthDay(r.receiveShift.startsAt)},{" "}
                     {formatShiftRange(r.receiveShift.startsAt, r.receiveShift.endsAt)}
                   </p>
                 )}

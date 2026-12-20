@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Download, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Search } from "lucide-react";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
@@ -182,22 +182,28 @@ export default async function WorkerBidsPage({
             {page > 1 ? (
               <Link
                 href={`/worker/bids?page=${page - 1}${q ? `&q=${encodeURIComponent(q)}` : ""}`}
-                className="px-3 py-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100"
+                aria-label="Previous page"
+                className="inline-flex px-3 py-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100"
               >
-                ←
+                <ChevronLeft className="w-4 h-4" aria-hidden />
               </Link>
             ) : (
-              <span className="px-3 py-1.5 rounded-lg border border-neutral-100 text-neutral-300">←</span>
+              <span className="inline-flex px-3 py-1.5 rounded-lg border border-neutral-100 text-neutral-300" aria-hidden>
+                <ChevronLeft className="w-4 h-4" />
+              </span>
             )}
             {page < totalPages ? (
               <Link
                 href={`/worker/bids?page=${page + 1}${q ? `&q=${encodeURIComponent(q)}` : ""}`}
-                className="px-3 py-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100"
+                aria-label="Next page"
+                className="inline-flex px-3 py-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100"
               >
-                →
+                <ChevronRight className="w-4 h-4" aria-hidden />
               </Link>
             ) : (
-              <span className="px-3 py-1.5 rounded-lg border border-neutral-100 text-neutral-300">→</span>
+              <span className="inline-flex px-3 py-1.5 rounded-lg border border-neutral-100 text-neutral-300" aria-hidden>
+                <ChevronRight className="w-4 h-4" />
+              </span>
             )}
           </div>
         </div>

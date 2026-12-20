@@ -181,7 +181,7 @@ function SingleScopeSearch({
                 primary={item.name}
                 secondary={
                   item.type === "staff"
-                    ? [item.department, item.position].filter(Boolean).join(" · ")
+                    ? [item.department, item.position].filter(Boolean).join(", ")
                     : item.code
                 }
                 active={index === highlighted}

@@ -177,7 +177,7 @@ export function BidderList({ shiftId, bidders, shiftOpen }: BidderListProps) {
                 )}
               </div>
               <p className="text-xs text-neutral-500 mt-0.5">
-                {bidder.position} · {bidder.department}
+                {bidder.position}, {bidder.department}
               </p>
               <p
                 className="text-xs text-neutral-500 mt-1 tabular-nums"

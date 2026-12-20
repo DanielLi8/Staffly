@@ -316,7 +316,7 @@ export const SetAvailabilityPanel = forwardRef<
                 {conflicts.slice(0, 4).map(({ shift, conflict }) => (
                   <li key={shift.id} className="tabular-nums">
                     {format(dayKeyToLocalDate(hospitalDate(shift.startsAt)), "EEE, MMM d")} {hospitalTime(shift.startsAt, false)}–
-                    {hospitalTime(shift.endsAt, false)} · {conflict === "UNAVAILABLE" ? "marked not available" : "outside your hours"}
+                    {hospitalTime(shift.endsAt, false)}, {conflict === "UNAVAILABLE" ? "marked not available" : "outside your hours"}
                   </li>
                 ))}
                 {conflicts.length > 4 && <li>and {conflicts.length - 4} more</li>}

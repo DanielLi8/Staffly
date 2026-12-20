@@ -106,7 +106,7 @@ export function FillDashboardPanel({ data, now = new Date() }: { data: FillDashb
         </CardTitle>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <span className="text-xs text-neutral-500">
-            Tier {campaign.currentTier} of {MAX_TIER} · window {campaign.currentWindowMinutes}m
+            Tier {campaign.currentTier} of {MAX_TIER}, {campaign.currentWindowMinutes}-minute window
           </span>
           <LiveStatus />
         </div>
@@ -178,7 +178,7 @@ export function FillDashboardPanel({ data, now = new Date() }: { data: FillDashb
                     <span className="ml-2 text-xs">{TIER_LABEL[tier.tier]}</span>
                   </span>
                   <span className="text-xs whitespace-nowrap">
-                    {tier.reachedCount}/{tier.candidateCount} reached · {tier.windowMinutes}m window
+                    {tier.reachedCount} of {tier.candidateCount} reached, {tier.windowMinutes}-minute window
                   </span>
                 </li>
               );
@@ -270,7 +270,7 @@ function BiddingStatus({ data }: { data: FillDashboard }) {
       >
         <Inbox className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
         <span>
-          <span className="font-semibold">Bidding open</span> · {bids}.{" "}
+          <span className="font-semibold">Bidding open:</span> {bids}.{" "}
           {outreachEnded
             ? "Outreach has ended, but staff can still bid in the app or by replying to an earlier text."
             : "Staff can bid in the app or by replying to a text."}
@@ -294,7 +294,7 @@ function BiddingStatus({ data }: { data: FillDashboard }) {
     >
       <Lock className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
       <span>
-        <span className="font-semibold">Bidding closed</span> · {why}.
+        <span className="font-semibold">Bidding closed:</span> {why}.
       </span>
     </div>
   );

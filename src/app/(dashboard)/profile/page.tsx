@@ -87,8 +87,7 @@ export default async function ProfilePage() {
                     className="rounded-lg border border-neutral-100 bg-neutral-50/80 px-3 py-2 text-neutral-800"
                   >
                     <span className="font-medium">{m.department.name}</span>
-                    <span className="text-neutral-500 mx-1.5">·</span>
-                    <span className="text-neutral-600">{m.title}</span>
+                    <span className="text-neutral-600">, {m.title}</span>
                     <span className="text-xs text-neutral-500 ml-2">({m.department.code})</span>
                   </li>
                 ))}

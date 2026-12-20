@@ -80,8 +80,9 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
               <ShiftStatusBadge status={shift.status} />
             </div>
             <p className="text-sm text-neutral-500 mt-1">
-              Unit {shift.unit} · {shift.department.name} · Posted by {shift.createdBy.name}
+              Unit {shift.unit}, {shift.department.name}
             </p>
+            <p className="text-sm text-neutral-500">Posted by {shift.createdBy.name}</p>
           </div>
           <div className="shrink-0">
             <CancelShiftButton
@@ -108,7 +109,7 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
                     <p className="text-sm font-semibold text-green-800">Assigned to</p>
                     <p className="text-base font-bold text-green-900">{shift.assignedWorker.name}</p>
                     <p className="text-xs text-green-700">
-                      {shift.assignedWorker.position} · {shift.assignedWorker.department}
+                      {shift.assignedWorker.position}, {shift.assignedWorker.department}
                     </p>
                   </div>
                 </CardContent>

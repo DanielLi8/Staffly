@@ -68,10 +68,10 @@ export default async function AdminWorkersPage() {
                         </div>
                         <p className="text-xs text-neutral-500 truncate">{worker.email}</p>
                         <p className="text-xs text-neutral-500 md:hidden">
-                          {[worker.position, worker.department].filter(Boolean).join(" · ")}
+                          {[worker.position, worker.department].filter(Boolean).join(", ")}
                         </p>
                         <p className="text-xs text-neutral-500 sm:hidden tabular-nums">
-                          {worker._count.bids} bid{worker._count.bids !== 1 ? "s" : ""} · {worker._count.assignedShifts}{" "}
+                          {worker._count.bids} bid{worker._count.bids !== 1 ? "s" : ""}, {worker._count.assignedShifts}{" "}
                           assigned
                         </p>
                       </div>

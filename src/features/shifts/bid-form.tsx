@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { format } from "date-fns";
+import { hospitalMonthDay, hospitalTime } from "@/lib/timezone";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -232,7 +232,7 @@ export function BidForm({
       )}
 
       <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500 mb-3">Step 1 — Duration</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500 mb-3">Step 1: Duration</p>
         <fieldset className="space-y-3">
           <legend className="sr-only">Bid duration</legend>
           <label
@@ -252,7 +252,7 @@ export function BidForm({
             <span>
               <span className="font-medium text-neutral-900">Full shift</span>
               <span className="block text-xs text-neutral-600 mt-0.5">
-                {format(shiftStart, "MMM d, h:mm a")} – {format(shiftEnd, "h:mm a")}
+                {hospitalMonthDay(shiftStart)}, {hospitalTime(shiftStart)} – {hospitalTime(shiftEnd)}
               </span>
             </span>
           </label>
@@ -319,7 +319,7 @@ export function BidForm({
       )}
 
       <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500 mb-2">Step 2 — Note (optional)</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500 mb-2">Step 2: Note (optional)</p>
         <Label htmlFor="bid-note">Message to staffing coordinator</Label>
         <Textarea
           id="bid-note"

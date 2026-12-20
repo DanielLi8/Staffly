@@ -152,7 +152,7 @@ export const DayDetailsPanel = forwardRef<
                 <span className="h-3.5 w-3.5 shrink-0 rounded-sm border border-primary-800 bg-primary-700" aria-hidden />
                 <span>
                   Your shift <span className="tabular-nums">{rangeText(s.item, dayKey, s)}</span>
-                  <span className="text-neutral-600"> · {s.item.department.code}</span>
+                  <span className="text-neutral-600">, {s.item.department.code}</span>
                 </span>
               </li>
             ))}

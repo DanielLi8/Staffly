@@ -108,7 +108,7 @@ export function ShiftCard({
               )}
             </span>
             <span className="shrink-0 whitespace-nowrap font-medium text-primary-600 group-hover:underline">
-              View Details →
+              View details
             </span>
           </div>
         </CardContent>
