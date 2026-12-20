@@ -35,3 +35,9 @@ describe("content security policy (F9)", () => {
     expect(config.poweredByHeader).toBe(false);
   });
 });
+
+describe("image optimizer", () => {
+  it("stays disabled, since nothing uses next/image", () => {
+    expect(config.images?.unoptimized).toBe(true);
+  });
+});
