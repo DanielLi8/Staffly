@@ -152,7 +152,7 @@ async function DepartmentMode({
           <h2 className="text-xl font-bold text-neutral-900">{result.department.name}</h2>
           <p className="text-xs text-neutral-500 uppercase tracking-wide">
             {result.department.code}
-            {result.department.wing ? ` · ${result.department.wing}` : ""}
+            {result.department.wing ? `, ${result.department.wing}` : ""}
           </p>
         </div>
       </div>

@@ -1,14 +1,14 @@
 import Link from "next/link";
-import { Download, Filter, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Search } from "lucide-react";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { format } from "date-fns";
+import { hospitalDateLong, hospitalTime } from "@/lib/timezone";
 import { getBidUiStatus } from "@/lib/bid-display";
 import { getDepartmentIcon } from "@/lib/department-icons";
 import { cn } from "@/lib/utils";
 
-export const metadata = { title: "Request History – Staffly" };
+export const metadata = { title: "Shift Bids – Staffly" };
 
 const PAGE_SIZE = 10;
 
@@ -56,9 +56,9 @@ export default async function WorkerBidsPage({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="page-title text-3xl">Request history</h1>
+        <h1 className="page-title text-3xl">Shift bids</h1>
         <p className="text-sm text-neutral-500 mt-2 max-w-2xl">
-          Review and track your clinical placement requests across the network.
+          Every shift you have bid on, and where each bid stands.
         </p>
       </div>
 
@@ -68,7 +68,7 @@ export default async function WorkerBidsPage({
           <input
             name="q"
             defaultValue={q}
-            placeholder="Search by Unit or Role..."
+            placeholder="Search by unit or role"
             className="w-full h-11 pl-10 pr-4 rounded-xl border border-neutral-200 bg-white text-base sm:text-sm focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/30"
           />
         </div>
@@ -77,7 +77,7 @@ export default async function WorkerBidsPage({
             type="submit"
             className="inline-flex items-center gap-2 h-11 px-4 rounded-xl border border-neutral-200 bg-white text-sm font-medium text-neutral-700 hover:bg-neutral-50"
           >
-            <Filter className="w-4 h-4" />
+            <Search className="w-4 h-4" aria-hidden />
             Search
           </button>
           <a
@@ -133,9 +133,9 @@ export default async function WorkerBidsPage({
                       </div>
                     </td>
                     <td className="px-4 py-4 hidden sm:table-cell">
-                      <p className="font-semibold text-neutral-900">{format(bid.shift.startsAt, "MMM d, yyyy")}</p>
+                      <p className="font-semibold text-neutral-900">{hospitalDateLong(bid.shift.startsAt)}</p>
                       <p className="text-xs text-neutral-500">
-                        {format(bid.shift.startsAt, "hh:mm a")} – {format(bid.shift.endsAt, "hh:mm a")}
+                        {hospitalTime(bid.shift.startsAt)} – {hospitalTime(bid.shift.endsAt)}
                       </p>
                     </td>
                     <td className="px-4 py-4">
@@ -182,22 +182,28 @@ export default async function WorkerBidsPage({
             {page > 1 ? (
               <Link
                 href={`/worker/bids?page=${page - 1}${q ? `&q=${encodeURIComponent(q)}` : ""}`}
-                className="px-3 py-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100"
+                aria-label="Previous page"
+                className="inline-flex px-3 py-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100"
               >
-                ←
+                <ChevronLeft className="w-4 h-4" aria-hidden />
               </Link>
             ) : (
-              <span className="px-3 py-1.5 rounded-lg border border-neutral-100 text-neutral-300">←</span>
+              <span className="inline-flex px-3 py-1.5 rounded-lg border border-neutral-100 text-neutral-300" aria-hidden>
+                <ChevronLeft className="w-4 h-4" />
+              </span>
             )}
             {page < totalPages ? (
               <Link
                 href={`/worker/bids?page=${page + 1}${q ? `&q=${encodeURIComponent(q)}` : ""}`}
-                className="px-3 py-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100"
+                aria-label="Next page"
+                className="inline-flex px-3 py-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100"
               >
-                →
+                <ChevronRight className="w-4 h-4" aria-hidden />
               </Link>
             ) : (
-              <span className="px-3 py-1.5 rounded-lg border border-neutral-100 text-neutral-300">→</span>
+              <span className="inline-flex px-3 py-1.5 rounded-lg border border-neutral-100 text-neutral-300" aria-hidden>
+                <ChevronRight className="w-4 h-4" />
+              </span>
             )}
           </div>
         </div>

@@ -218,10 +218,10 @@ export function ShiftSwapPanel({ kind, onClose }: { kind: ShiftSwapKind; onClose
                     )}
                   >
                     <p className="font-semibold text-neutral-800">
-                      {s.departmentName} · {s.roleNeeded}
+                      {s.departmentName}, {s.roleNeeded}
                     </p>
                     <p className="text-neutral-500 text-xs mt-0.5">
-                      {hospitalWeekday(s.startsAt)}, {hospitalMonthDay(s.startsAt)} · {formatShiftRange(s.startsAt, s.endsAt)}
+                      {hospitalWeekday(s.startsAt)}, {hospitalMonthDay(s.startsAt)}, {formatShiftRange(s.startsAt, s.endsAt)}
                     </p>
                   </button>
                 ))}
@@ -253,8 +253,8 @@ export function ShiftSwapPanel({ kind, onClose }: { kind: ShiftSwapKind; onClose
                           name={row.userName}
                           detail={
                             row.eligible
-                              ? `${formatShiftRange(row.startsAt, row.endsAt)} · eligible`
-                              : `${formatShiftRange(row.startsAt, row.endsAt)} · ${row.blockedReason}`
+                              ? `${formatShiftRange(row.startsAt, row.endsAt)}, eligible`
+                              : `${formatShiftRange(row.startsAt, row.endsAt)}: ${row.blockedReason}`
                           }
                           actionLabel="Select"
                         />
@@ -305,12 +305,12 @@ export function ShiftSwapPanel({ kind, onClose }: { kind: ShiftSwapKind; onClose
                   <div className="space-y-2">
                     <SummaryRow
                       label="You give"
-                      detail={`${hospitalWeekday(giveShift.startsAt)}, ${hospitalMonthDay(giveShift.startsAt)} · ${formatShiftRange(giveShift.startsAt, giveShift.endsAt)} (${giveShift.departmentName})`}
+                      detail={`${hospitalWeekday(giveShift.startsAt)}, ${hospitalMonthDay(giveShift.startsAt)}, ${formatShiftRange(giveShift.startsAt, giveShift.endsAt)} (${giveShift.departmentName})`}
                     />
                     {kind === "SWAP" && receiveShiftRange ? (
                       <SummaryRow
                         label="You receive"
-                        detail={`${hospitalWeekday(receiveShiftRange.startsAt)}, ${hospitalMonthDay(receiveShiftRange.startsAt)} · ${formatShiftRange(receiveShiftRange.startsAt, receiveShiftRange.endsAt)} · from ${targetUserName}`}
+                        detail={`${hospitalWeekday(receiveShiftRange.startsAt)}, ${hospitalMonthDay(receiveShiftRange.startsAt)}, ${formatShiftRange(receiveShiftRange.startsAt, receiveShiftRange.endsAt)}, from ${targetUserName}`}
                       />
                     ) : (
                       <SummaryRow label="Offered to" detail={targetUserName ?? ""} />

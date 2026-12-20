@@ -17,7 +17,7 @@ import { startOfWeek, endOfWeek } from "date-fns";
 import { db } from "@/lib/db";
 import { rankBySeniority } from "@/lib/seniority";
 import { isChannelShown } from "@/lib/outreach";
-import { buildTierRoster, TIERS, type Tier } from "./tiers";
+import { buildTierRoster, tierReach, TIERS, type Tier } from "./tiers";
 import { loadTierCandidates, tierEnteredAt, windowMinutesForTier } from "./campaign";
 import { bidAcceptance, type BidAcceptance } from "@/lib/shifts/bid-window";
 import {
@@ -221,17 +221,10 @@ export async function loadFillDashboard(
     // Contacted people in tier order first, then app-only declines (tier 0).
     .sort((a, b) => (a.tier || Infinity) - (b.tier || Infinity) || a.name.localeCompare(b.name));
 
-  const reachedIdsByTier = new Map<number, Set<string>>();
-  for (const attempt of outreachAttempts) {
-    const set = reachedIdsByTier.get(attempt.tier) ?? new Set<string>();
-    set.add(attempt.userId);
-    reachedIdsByTier.set(attempt.tier, set);
-  }
-
+  const reach = tierReach(roster, outreachAttempts);
   const tiers: TierSummary[] = TIERS.map((tier) => ({
     tier,
-    candidateCount: roster[tier].length,
-    reachedCount: reachedIdsByTier.get(tier)?.size ?? 0,
+    ...reach[tier],
     enteredAt: campaign ? tierEnteredAt(campaign, tier) : null,
     windowMinutes: campaign ? windowMinutesForTier(campaign, tier) : 0,
   }));

@@ -42,8 +42,8 @@ export function PhoneVerification({ initialPhone, verified, available }: PhoneVe
 
   if (!available) {
     return (
-      <div className="flex items-start gap-2 text-sm text-neutral-500">
-        <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden />
+      <div className="flex items-start gap-3 text-sm text-neutral-500">
+        <ShieldAlert className="w-4 h-4 text-neutral-400 shrink-0 mt-0.5" aria-hidden />
         <span>
           Phone verification is unavailable in this environment. You&apos;ll still receive
           in-app alerts.

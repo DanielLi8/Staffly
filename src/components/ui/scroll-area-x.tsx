@@ -47,7 +47,9 @@ export function ScrollAreaX({
       <div
         ref={ref}
         onScroll={update}
-        className={cn("overflow-x-auto", innerClassName)}
+        // relative: absolutely positioned content (sr-only labels) must be clipped by this
+        // scroller, not placed against an outer box where it widens the page.
+        className={cn("relative overflow-x-auto", innerClassName)}
         role={label ? "region" : undefined}
         aria-label={label}
         tabIndex={label ? 0 : undefined}

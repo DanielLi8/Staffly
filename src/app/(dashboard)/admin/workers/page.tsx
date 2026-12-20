@@ -2,7 +2,6 @@ import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { Avatar } from "@/components/ui/avatar";
-import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Users, ShieldCheck } from "lucide-react";
 import { toggleTeamLeadFormAction } from "./toggle-team-lead-action";
@@ -29,7 +28,7 @@ export default async function AdminWorkersPage() {
   });
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6">
       <div>
         <h1 className="page-title">Workers</h1>
         <p className="text-sm text-neutral-500 mt-0.5">
@@ -40,50 +39,70 @@ export default async function AdminWorkersPage() {
       {workers.length === 0 ? (
         <EmptyState icon={Users} title="No workers registered" description="Workers will appear here once they sign up." />
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-          {workers.map((worker) => (
-            <Card key={worker.id}>
-              <CardContent className="pt-4">
-                <div className="flex items-start gap-3">
-                  <Avatar name={worker.name} size="md" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="font-semibold text-neutral-900 text-sm leading-tight">{worker.name}</p>
-                      {worker.isTeamLead && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-primary-50 text-primary-700 text-2xs font-bold uppercase tracking-wide px-2 py-0.5">
-                          <ShieldCheck className="w-3 h-3" aria-hidden />
-                          Team Lead
-                        </span>
-                      )}
+        <div className="card-base overflow-hidden">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-neutral-200 bg-neutral-50/80 text-left text-2xs font-bold uppercase tracking-wider text-neutral-500">
+                <th className="px-4 py-3">Name</th>
+                <th className="px-4 py-3 hidden md:table-cell">Role &amp; department</th>
+                <th className="px-4 py-3 hidden sm:table-cell text-right">Bids</th>
+                <th className="px-4 py-3 hidden sm:table-cell text-right">Assigned</th>
+                <th className="px-4 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-neutral-100">
+              {workers.map((worker) => (
+                <tr key={worker.id} className="hover:bg-neutral-50/50">
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Avatar name={worker.name} size="md" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="font-semibold text-neutral-900 leading-tight">{worker.name}</p>
+                          {worker.isTeamLead && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-primary-50 text-primary-700 text-2xs font-bold uppercase tracking-wide px-2 py-0.5">
+                              <ShieldCheck className="w-3 h-3" aria-hidden />
+                              Team Lead
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-neutral-500 truncate">{worker.email}</p>
+                        <p className="text-xs text-neutral-500 md:hidden">
+                          {[worker.position, worker.department].filter(Boolean).join(", ")}
+                        </p>
+                        <p className="text-xs text-neutral-500 sm:hidden tabular-nums">
+                          {worker._count.bids} bid{worker._count.bids !== 1 ? "s" : ""}, {worker._count.assignedShifts}{" "}
+                          assigned
+                        </p>
+                      </div>
                     </div>
-                    <p className="text-xs text-neutral-500 truncate">{worker.email}</p>
-                    {worker.position && (
-                      <p className="text-xs text-primary-700 mt-1">{worker.position}</p>
-                    )}
-                    {worker.department && (
-                      <p className="text-xs text-neutral-500">{worker.department}</p>
-                    )}
-                  </div>
-                </div>
-                <div className="mt-3 pt-3 border-t border-neutral-100 flex items-center justify-between gap-4 text-xs text-neutral-500">
-                  <div className="flex gap-4">
-                    <span>{worker._count.bids} bid{worker._count.bids !== 1 ? "s" : ""}</span>
-                    <span>{worker._count.assignedShifts} assigned</span>
-                  </div>
-                  <form action={toggleTeamLeadFormAction}>
-                    <input type="hidden" name="userId" value={worker.id} />
-                    <input type="hidden" name="isTeamLead" value={(!worker.isTeamLead).toString()} />
-                    <button
-                      type="submit"
-                      className="text-xs font-medium text-primary-700 hover:text-primary-800 hover:underline"
-                    >
-                      {worker.isTeamLead ? "Remove Team Lead" : "Mark Team Lead"}
-                    </button>
-                  </form>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+                  </td>
+                  <td className="px-4 py-3 hidden md:table-cell">
+                    <p className="text-neutral-900">{worker.position ?? "—"}</p>
+                    <p className="text-xs text-neutral-500">{worker.department ?? "—"}</p>
+                  </td>
+                  <td className="px-4 py-3 hidden sm:table-cell text-right tabular-nums text-neutral-700">
+                    {worker._count.bids}
+                  </td>
+                  <td className="px-4 py-3 hidden sm:table-cell text-right tabular-nums text-neutral-700">
+                    {worker._count.assignedShifts}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <form action={toggleTeamLeadFormAction}>
+                      <input type="hidden" name="userId" value={worker.id} />
+                      <input type="hidden" name="isTeamLead" value={(!worker.isTeamLead).toString()} />
+                      <button
+                        type="submit"
+                        className="text-xs font-medium text-primary-700 hover:text-primary-800 hover:underline whitespace-nowrap"
+                      >
+                        {worker.isTeamLead ? "Remove Team Lead" : "Mark Team Lead"}
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </div>

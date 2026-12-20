@@ -17,7 +17,7 @@ export default async function NewShiftPage() {
   });
 
   return (
-    <div className="max-w-5xl">
+    <div>
       <Link
         href="/admin/shifts"
         className="inline-flex items-center gap-1 text-sm text-neutral-500 hover:text-primary-700 mb-6 transition-colors"
@@ -28,7 +28,6 @@ export default async function NewShiftPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
         <div className="lg:col-span-4 space-y-4">
-          <p className="text-xs font-semibold uppercase tracking-widest text-primary-800/80">Administrative portal</p>
           <h1 className="page-title text-3xl lg:text-4xl">Create New Shift</h1>
           <div className="rounded-xl border border-neutral-200/80 bg-neutral-50/80 p-4 flex gap-3">
             <div className="w-9 h-9 rounded-lg bg-primary-100 flex items-center justify-center shrink-0">
