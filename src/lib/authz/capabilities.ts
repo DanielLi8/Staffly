@@ -749,6 +749,10 @@ export const UNGATED_ENTRY_POINTS = {
     gate: "session + per-topic capability",
     note: "liveTopicAccess maps each topic kind to a capability (LIVE_TOPIC_CAPABILITY).",
   },
+  "src/app/api/health/route.ts#GET": {
+    gate: "none (detail behind X-Health-Token)",
+    note: "Uptime probe: public body is the status only; the per-check breakdown needs HEALTH_CHECK_TOKEN.",
+  },
   "src/app/api/auth/[...nextauth]/route.ts#GET": { gate: "nextauth", note: "Sign-in itself." },
   "src/app/api/auth/[...nextauth]/route.ts#POST": { gate: "nextauth", note: "Sign-in itself." },
   "src/app/api/inngest/route.ts#GET": { gate: "inngest-signing-key", note: "Callout engine steps." },

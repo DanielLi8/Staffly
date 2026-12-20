@@ -148,10 +148,14 @@ model User {
 }
 
 model Hospital {
-  id        String   @id @default(cuid())
-  name      String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id           String   @id @default(cuid())
+  name         String
+  /// Minimum rest between two shifts, in hours, for the schedule rule checker
+  /// (`schedulePolicyFor` in `src/lib/schedule-rules/policy.ts`). Null = the
+  /// provisional `DEFAULT_MIN_REST_HOURS` until the union-contract number is set.
+  minRestHours Int?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   users       User[]
   departments Department[]
@@ -201,6 +205,11 @@ model Shift {
   endsAt       DateTime
   notes        String?
   status       ShiftStatus @default(OPEN)
+  /// Optimistic-concurrency token. EVERY write to a shift's status, times or
+  /// assignee increments it in the same statement, and an admin edit/cancel
+  /// carries the version its page rendered, so a write based on a stale view
+  /// is refused instead of silently winning. See src/lib/shifts/conflict.ts.
+  version      Int         @default(0)
 
   createdById String
   createdBy   User   @relation("CreatedBy", fields: [createdById], references: [id])
@@ -226,6 +235,8 @@ model Shift {
   @@index([departmentId])
   @@index([startsAt])
   @@index([status])
+  /// "This person's shifts around time T" - the schedule rule checker's query.
+  @@index([assignedWorkerId, startsAt])
 }
 
 model ShiftBid {
@@ -284,6 +295,10 @@ model ShiftSwapRequest {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // One ACTIVE request per give shift is enforced by the partial unique index
+  // "ShiftSwapRequest_one_active_per_give_shift" (raw SQL in
+  // prisma/migrations/20261026000000_concurrency_guards - Prisma 5 can't
+  // express a partial index). createShiftSwapRequest maps its P2002.
   @@index([requesterId])
   @@index([targetUserId])
   @@index([giveShiftId])
