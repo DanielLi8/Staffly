@@ -48,7 +48,7 @@ export default async function AdminShiftsPage({
         </div>
         <Link
           href="/admin/shifts/new"
-          className="inline-flex items-center gap-2 h-10 px-4 text-sm font-semibold rounded-xl bg-primary-700 text-white hover:bg-primary-800 transition-colors"
+          className="inline-flex items-center justify-center gap-2 h-11 px-5 text-sm font-semibold rounded-xl bg-primary-700 text-white hover:bg-primary-800 shadow-sm transition-colors shrink-0"
         >
           <Plus className="w-4 h-4" aria-hidden="true" />
           Create New Shift
@@ -83,7 +83,7 @@ export default async function AdminShiftsPage({
           action={
             <Link
               href="/admin/shifts/new"
-              className="inline-flex items-center gap-2 h-10 px-4 text-sm font-semibold rounded-xl bg-primary-700 text-white hover:bg-primary-800 transition-colors"
+              className="inline-flex items-center justify-center gap-2 h-11 px-5 text-sm font-semibold rounded-xl bg-primary-700 text-white hover:bg-primary-800 shadow-sm transition-colors shrink-0"
             >
               Create New Shift
             </Link>

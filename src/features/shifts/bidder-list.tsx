@@ -179,13 +179,18 @@ export function BidderList({ shiftId, bidders, shiftOpen }: BidderListProps) {
               <p className="text-xs text-neutral-500 mt-0.5">
                 {bidder.position} · {bidder.department}
               </p>
-              <p className="text-xs text-neutral-500 mt-1">
-                Week projection: {formatHours(bidder.overtime.assignedHours)} assigned +{" "}
-                {formatHours(bidder.overtime.shiftHours)} this shift ={" "}
-                <span className={bidder.overtime.isOvertime ? "text-amber-700 font-semibold" : ""}>
+              <p
+                className="text-xs text-neutral-500 mt-1 tabular-nums"
+                title={`${formatHours(bidder.overtime.assignedHours)} already assigned + ${formatHours(bidder.overtime.shiftHours)} this shift`}
+              >
+                This week:{" "}
+                <span className={bidder.overtime.isOvertime ? "text-amber-700 font-semibold" : "text-neutral-700"}>
                   {formatHours(bidder.overtime.projectedHours)}
                 </span>{" "}
-                / {formatHours(bidder.overtime.thresholdHours)}
+                / {formatHours(bidder.overtime.thresholdHours)}{" "}
+                <span className="whitespace-nowrap">
+                  ({formatHours(bidder.overtime.assignedHours)} + {formatHours(bidder.overtime.shiftHours)})
+                </span>
               </p>
               {bidder.note && (
                 <p className="text-sm text-neutral-700 mt-2 italic leading-relaxed">

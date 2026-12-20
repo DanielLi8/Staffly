@@ -4,6 +4,9 @@ import { redirect } from "next/navigation";
 
 export const metadata = { title: "Sign In – Staffly" };
 
+// Seed-data logins are a local-dev convenience; never render them in a deployed build.
+const showDemoAccounts = process.env.NODE_ENV === "development";
+
 export default async function LoginPage() {
   const session = await getSession();
   if (session) redirect("/");
@@ -33,18 +36,20 @@ export default async function LoginPage() {
           <p>© {new Date().getFullYear()} Staffly Systems. Secure internal access only.</p>
         </div>
 
-        <div className="mt-8 p-4 rounded-xl bg-primary-50/80 border border-primary-100 text-xs text-neutral-600">
-          <p className="font-semibold text-primary-800 mb-2">Demo accounts</p>
-          <p>
-            Admin: <span className="font-mono">admin@staffly.com</span> /{" "}
-            <span className="font-mono">admin123</span>
-          </p>
-          <p className="mt-1">
-            Staff: <span className="font-mono">worker1@staffly.com</span> /{" "}
-            <span className="font-mono">worker123</span>
-          </p>
-          <p className="mt-2 text-neutral-600">Select the matching portal tab before signing in.</p>
-        </div>
+        {showDemoAccounts && (
+          <div className="mt-8 p-4 rounded-xl bg-primary-50/80 border border-primary-100 text-xs text-neutral-600">
+            <p className="font-semibold text-primary-800 mb-2">Demo accounts</p>
+            <p>
+              Admin: <span className="font-mono">admin@staffly.com</span> /{" "}
+              <span className="font-mono">admin123</span>
+            </p>
+            <p className="mt-1">
+              Staff: <span className="font-mono">worker1@staffly.com</span> /{" "}
+              <span className="font-mono">worker123</span>
+            </p>
+            <p className="mt-2 text-neutral-600">Select the matching portal tab before signing in.</p>
+          </div>
+        )}
       </div>
     </main>
   );

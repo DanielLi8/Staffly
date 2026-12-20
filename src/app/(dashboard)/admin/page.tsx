@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { ShiftCard } from "@/features/shifts/shift-card";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -47,7 +47,6 @@ export default async function AdminDashboardPage() {
       <section>
         <div className="flex items-center justify-between mb-4">
           <h2 className="section-title">Open Shifts</h2>
-          <span className="pill-muted">Primary focus</span>
         </div>
         {openShifts.length === 0 ? (
           <div className="card-base p-12 text-center text-neutral-500 text-sm">
@@ -74,11 +73,11 @@ export default async function AdminDashboardPage() {
             No assigned shifts yet.
           </div>
         ) : (
-          <div className="space-y-3">
+          <ul className="card-base divide-y divide-neutral-100 overflow-hidden">
             {assignedShifts.map((shift) => (
               <AssignedRow key={shift.id} shift={shift as ShiftWithRelations} />
             ))}
-          </div>
+          </ul>
         )}
       </section>
     </div>
@@ -88,39 +87,28 @@ export default async function AdminDashboardPage() {
 function AssignedRow({ shift }: { shift: ShiftWithRelations }) {
   const Icon = getDepartmentIcon(shift.department.iconKey);
   return (
-    <div className="rounded-xl border border-neutral-200/80 bg-neutral-100/40 p-4 flex flex-col sm:flex-row sm:items-center gap-4">
-      <div className="flex gap-3 flex-1 min-w-0">
-        <div className="w-11 h-11 rounded-lg bg-white border border-neutral-200 flex items-center justify-center shrink-0">
-          <Icon className="w-5 h-5 text-primary-700" aria-hidden />
+    <li>
+      <Link
+        href={`/admin/shifts/${shift.id}`}
+        className="flex items-center gap-3 px-4 py-3 hover:bg-neutral-50/60 transition-colors"
+      >
+        <div className="w-9 h-9 rounded-lg bg-primary-50 flex items-center justify-center shrink-0">
+          <Icon className="w-4 h-4 text-primary-700" aria-hidden />
         </div>
-        <div className="min-w-0">
-          <p className="font-semibold text-neutral-900">{shift.department.name}</p>
-          <span className="inline-flex mt-1 rounded-full bg-sky-50 text-sky-800 border border-sky-100 px-2 py-0.5 text-2xs font-medium">
-            {shift.roleNeeded}
-          </span>
-          <p className="text-sm text-neutral-600 mt-2">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-neutral-900 truncate">
+            {shift.department.name} <span className="font-normal text-neutral-500">· {shift.roleNeeded}</span>
+          </p>
+          <p className="text-xs text-neutral-500 tabular-nums">
             {formatCalendarDay(shift.startsAt)} · {formatShiftRange(shift.startsAt, shift.endsAt)}
           </p>
         </div>
-      </div>
-      <div className="flex items-center justify-between sm:justify-end gap-6 sm:gap-8">
-        <span className="inline-flex rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-0.5 text-2xs font-bold">
-          ASSIGNED
-        </span>
-        <div className="text-right">
-          <p className="text-2xs font-semibold uppercase tracking-wider text-neutral-600">Staff assigned</p>
-          <div className="flex items-center justify-end gap-2 mt-1">
-            <Avatar name={shift.assignedWorker?.name ?? "?"} size="sm" src={shift.assignedWorker?.image ?? undefined} />
-            <span className="text-sm font-medium text-neutral-900">{shift.assignedWorker?.name}</span>
-          </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <Avatar name={shift.assignedWorker?.name ?? "?"} size="sm" src={shift.assignedWorker?.image ?? undefined} />
+          <span className="hidden sm:inline text-sm font-medium text-neutral-900">{shift.assignedWorker?.name}</span>
         </div>
-        <Link
-          href={`/admin/shifts/${shift.id}`}
-          className="text-sm font-medium text-primary-700 hover:underline whitespace-nowrap"
-        >
-          View Details →
-        </Link>
-      </div>
-    </div>
+        <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" aria-hidden />
+      </Link>
+    </li>
   );
 }

@@ -13,7 +13,7 @@ export default async function AdminShiftSwapsPage() {
   const requests = await listPendingShiftSwapApprovals();
 
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="space-y-6">
       <div>
         <h1 className="page-title">Shift Swaps</h1>
         <p className="text-sm text-neutral-500 mt-0.5">

@@ -121,3 +121,23 @@ export function nextTier(current: number): Tier | null {
   const next = current + 1;
   return (TIERS as readonly number[]).includes(next) ? (next as Tier) : null;
 }
+
+/**
+ * Per tier: how many people it holds and how many outreach has reached. The
+ * roster is rebuilt from current availability while attempts are history, so
+ * someone contacted in a tier may no longer qualify for it; they still count in
+ * that tier's pool, so a tier never reports more people reached than it holds.
+ */
+export function tierReach(
+  roster: TierRoster,
+  attempts: readonly { tier: number; userId: string }[]
+): Record<Tier, { candidateCount: number; reachedCount: number }> {
+  const result = {} as Record<Tier, { candidateCount: number; reachedCount: number }>;
+  for (const tier of TIERS) {
+    const reached = new Set(attempts.filter((a) => a.tier === tier).map((a) => a.userId));
+    const pool = new Set(roster[tier].map((c) => c.id));
+    reached.forEach((id) => pool.add(id));
+    result[tier] = { candidateCount: pool.size, reachedCount: reached.size };
+  }
+  return result;
+}

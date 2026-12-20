@@ -29,7 +29,7 @@ export default async function ProfilePage() {
   const roleLabel = user.role === "ADMIN" ? "Admin" : "Staff member";
 
   return (
-    <div className="max-w-xl space-y-6">
+    <div className="max-w-3xl space-y-6">
       <div>
         <h1 className="page-title text-3xl">Profile</h1>
         <p className="text-sm text-neutral-500 mt-2">Your account details (read-only).</p>

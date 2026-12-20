@@ -17,6 +17,12 @@
     @apply bg-staffly-bg font-sans text-base text-neutral-900 antialiased;
   }
 
+  /* Native radios and checkboxes take the brand color instead of the browser's blue. */
+  input[type="radio"],
+  input[type="checkbox"] {
+    accent-color: theme("colors.primary.700");
+  }
+
   h1,
   h2,
   h3,

@@ -61,7 +61,7 @@ export default async function WorkerShiftDetailPage({ params }: { params: { id: 
   const positionMismatch = !positionMatchesRole(worker?.position, shift.roleNeeded);
 
   return (
-    <div className="max-w-2xl space-y-6">
+    <div className="max-w-3xl space-y-6">
       <Link
         href="/worker/shifts"
         className="inline-flex items-center gap-1 text-sm text-neutral-500 hover:text-primary-700 transition-colors"
@@ -111,7 +111,7 @@ export default async function WorkerShiftDetailPage({ params }: { params: { id: 
       </Card>
 
       {existingBid && (
-        <div className="flex items-center gap-3 px-4 py-3 bg-neutral-50 border border-neutral-200 rounded-lg">
+        <div className="flex items-center gap-3 px-5 py-4 bg-neutral-50 border border-neutral-200 rounded-lg">
           <div className="flex-1 space-y-1">
             <p className="text-sm font-medium text-neutral-800">Your bid</p>
             <p className="text-xs text-neutral-600">

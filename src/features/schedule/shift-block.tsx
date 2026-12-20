@@ -33,7 +33,7 @@ export function ShiftBlock({ shift, compact, href }: { shift: PersonalScheduleSh
       <p className={cn("font-semibold leading-tight", compact && "line-clamp-2")}>{shift.department.name}</p>
       {!compact && <p className="opacity-90">{shift.roleNeeded}</p>}
       <p className="mt-0.5 opacity-90 tabular-nums">
-        {hospitalTime(shift.startsAt, false)}–{hospitalTime(shift.endsAt, false)}
+        {hospitalTime(shift.startsAt)} – {hospitalTime(shift.endsAt)}
       </p>
     </>
   );

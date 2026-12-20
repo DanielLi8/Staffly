@@ -165,12 +165,12 @@ export default async function WorkerDashboardPage() {
             <h2 className="section-title text-base">My Schedule</h2>
             <p className="text-sm text-neutral-500">{hoursScheduled.toFixed(1)}h scheduled this week.</p>
           </Link>
-          <div className="mt-3 max-h-48 overflow-y-auto pr-1 space-y-1">
+          <div className="mt-3 space-y-1">
             {agendaDays.map((day) => {
               const dayShifts = upcomingAssigned.filter((s) => isSameDay(s.startsAt, day));
               return (
                 <div key={day.toISOString()} className="flex items-start gap-3 py-1.5 border-b border-neutral-100 last:border-0">
-                  <div className="w-11 shrink-0 text-center">
+                  <div className="w-14 shrink-0 text-center whitespace-nowrap">
                     <p className="text-2xs font-bold uppercase tracking-wide text-neutral-500">
                       {format(day, "EEE")}
                     </p>

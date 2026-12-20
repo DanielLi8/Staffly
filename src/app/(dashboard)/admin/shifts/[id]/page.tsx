@@ -63,7 +63,7 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
       initialRevision={initialRevision}
       intervalMs={LIVE_POLL_INTERVAL_MS["admin-shift"]}
     >
-      <div className="max-w-4xl space-y-6">
+      <div className="space-y-6">
         <Link
           href="/admin/shifts"
           className="inline-flex items-center gap-1 text-sm text-neutral-500 hover:text-primary-700 transition-colors"

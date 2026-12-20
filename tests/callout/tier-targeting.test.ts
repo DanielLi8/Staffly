@@ -4,6 +4,7 @@ import {
   candidatesForTier,
   nextTier,
   tierFor,
+  tierReach,
   windowsOverlap,
   type TierCandidate,
 } from "@/lib/callout/tiers";
@@ -205,5 +206,28 @@ describe("nextTier", () => {
     expect(nextTier(1)).toBe(2);
     expect(nextTier(2)).toBe(3);
     expect(nextTier(3)).toBeNull();
+  });
+});
+
+describe("tierReach", () => {
+  const roster = { 1: [staff({ id: "a" })], 2: [], 3: [staff({ id: "b" }), staff({ id: "c" })] };
+
+  it("counts reached people against the tier's current roster", () => {
+    const reach = tierReach(roster, [
+      { tier: 1, userId: "a" },
+      { tier: 1, userId: "a" },
+      { tier: 3, userId: "b" },
+    ]);
+    expect(reach).toEqual({
+      1: { candidateCount: 1, reachedCount: 1 },
+      2: { candidateCount: 0, reachedCount: 0 },
+      3: { candidateCount: 2, reachedCount: 1 },
+    });
+  });
+
+  it("keeps someone reached in a tier they no longer qualify for in its pool", () => {
+    // "x" was texted in tier 2, then set availability and now sits in no tier-2 bucket.
+    const reach = tierReach(roster, [{ tier: 2, userId: "x" }]);
+    expect(reach[2]).toEqual({ candidateCount: 1, reachedCount: 1 });
   });
 });
