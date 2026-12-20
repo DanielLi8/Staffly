@@ -8,9 +8,17 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
  */
 const dbMock = vi.hoisted(() => ({
   notification: { create: vi.fn().mockResolvedValue({}) },
+  // Each attempt is claimed (createMany; its id is its channel here), the shift
+  // and its campaign re-read to confirm they are still live, then the send
+  // recorded (update).
+  shift: { findUnique: vi.fn().mockResolvedValue({ status: "OPEN", campaign: { status: "RUNNING" } }) },
   outreachAttempt: {
-    findMany: vi.fn().mockResolvedValue([]),
-    upsert: vi.fn().mockResolvedValue({}),
+    createMany: vi.fn().mockResolvedValue({ count: 1 }),
+    findUniqueOrThrow: vi.fn(async ({ where }: { where: { shiftId_tier_userId_channel: { channel: string } } }) => ({
+      id: where.shiftId_tier_userId_channel.channel,
+    })),
+    update: vi.fn().mockResolvedValue({}),
+    delete: vi.fn().mockResolvedValue({}),
   },
 }));
 vi.mock("@/lib/db", () => ({ db: dbMock }));
@@ -59,7 +67,7 @@ describe("voice outreach is switched off", () => {
 
     expect(twilioSends.messages.create).toHaveBeenCalledTimes(1);
     expect(twilioSends.calls.create).not.toHaveBeenCalled();
-    const channels = dbMock.outreachAttempt.upsert.mock.calls.map((c) => c[0].create.channel).sort();
+    const channels = dbMock.outreachAttempt.update.mock.calls.map((c) => c[0].where.id).sort();
     expect(channels).toEqual(["IN_APP", "SMS"]);
   });
 
