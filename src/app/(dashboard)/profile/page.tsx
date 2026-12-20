@@ -79,7 +79,7 @@ export default async function ProfilePage() {
           )}
           {user.departmentMemberships.length > 0 && (
             <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-neutral-500 mb-2">Department assignments</p>
+              <p className="text-sm font-semibold text-neutral-800 mb-2">Department assignments</p>
               <ul className="space-y-2">
                 {user.departmentMemberships.map((m) => (
                   <li
@@ -113,7 +113,7 @@ function ProfileRow({
     <div className="flex gap-3">
       <Icon className="w-4 h-4 text-neutral-400 mt-0.5 shrink-0" aria-hidden />
       <div className="min-w-0">
-        <p className="text-xs font-medium uppercase tracking-wide text-neutral-500">{label}</p>
+        <p className="text-xs text-neutral-500">{label}</p>
         <p className="text-neutral-900 mt-0.5 break-words">{value}</p>
       </div>
     </div>

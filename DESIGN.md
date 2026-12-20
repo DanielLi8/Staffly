@@ -53,10 +53,9 @@ typography:
     lineHeight: 1.47
   label:
     fontFamily: "Inter, system-ui, sans-serif"
-    fontSize: "0.8125rem"
-    fontWeight: 600
+    fontSize: "0.875rem"
+    fontWeight: 500
     lineHeight: 1.38
-    letterSpacing: "0.05em"
 rounded:
   sm: "6px"
   DEFAULT: "8px"
@@ -135,7 +134,7 @@ Motion is functional and brief: color and shadow transitions on hover/press, opa
 - Clinical red reserved for alerts, destructive actions, and errors - never decoration.
 - Serif display (DM Serif Display) only for page titles and the wordmark; Inter everywhere else.
 - White cards with a hairline slate border and a faint plum-tinted shadow on a cool near-white page.
-- Pills and badges in uppercase micro-labels for status; plain sentence case for content.
+- Sentence case everywhere: labels, table heads, captions and section labels. Status pills are the only uppercase text.
 
 ## Colors
 
@@ -178,7 +177,7 @@ Every screen that uses these colors shows the legend (`ScheduleLegend`).
 
 **Character:** A single editorial serif gives page titles and the wordmark a calm, institutional voice; Inter keeps every data-bearing line neutral and highly legible.
 
-**Scale (set centrally in `tailwind.config.ts` `fontSize`, never per component):** Tailwind's small steps are raised so routine text is never below 14px - `text-2xs` 13px (new, eyebrow labels and pills only), `text-xs` 14px, `text-sm` 15px, `text-base` 16px (the `body` default). Don't reintroduce arbitrary `text-[10px]`-style sizes; use `text-2xs` for the rare uppercase caption.
+**Scale (set centrally in `tailwind.config.ts` `fontSize`, never per component):** Tailwind's small steps are raised so routine text is never below 14px - `text-2xs` 13px (pills and badges only), `text-xs` 14px, `text-sm` 15px, `text-base` 16px (the `body` default). Don't reintroduce arbitrary `text-[10px]`-style sizes; use `text-2xs` for pills and badges.
 
 **Font loading:** both families come from `next/font` as CSS variables, and the Tailwind stacks reference them as `var(--font-inter, Inter)` / `var(--font-dm-serif, Georgia)`. Keep the fallback inside `var()`: a bare `var(--font-inter)` that fails to resolve (e.g. a stale dev CSS chunk whose font class hash no longer matches the HTML) invalidates the whole `font-family` declaration and drops every element to the browser's default serif.
 
@@ -187,14 +186,20 @@ Every screen that uses these colors shows the legend (`ScheduleLegend`).
 - **Headline** (600, 1.5rem, tight tracking): schedule range headings ("October 12-18, 2026").
 - **Title** (600, 1.125rem, `.section-title` / card titles): card and section headers.
 - **Body** (400, 0.9375rem `text-sm` for UI copy, 1rem page default): default UI text; 1rem in form fields below `sm` so iOS never zooms on focus.
-- **Label** (600-700, 0.8125rem `text-2xs`, uppercase, 0.05-0.1em tracking): field labels, metric captions, status pills, column headers.
+- **Label** (500, 0.875rem `text-xs` for captions and column heads, `text-sm font-medium` for field labels, sentence case, no tracking): field labels, metric captions, column headers, section labels inside a card (`text-sm font-semibold`).
+
+### Named Rules
+**The Sentence Case Rule.** No small uppercase, letter-spaced labels: they read as a stock admin template. The one exception is a status pill (`OPEN`, `ASSIGNED`, `RUNNING`), where capitals mark state.
 
 ### Named Rules
 **The One Serif Rule.** DM Serif Display appears only in the page title and the wordmark. Everything that carries data is Inter.
 
 ## Layout
 
-- App shell: sticky 64px plum top bar (`z-40`), then a centered content column (`max-w-6xl`, `px-4 lg:px-8`, `py-8`) inside `<main>`, then a quiet footer.
+- App shell: sticky 64px plum top bar (`z-40`), then a centered content column (`max-w-6xl`, `px-4 lg:px-8`, `py-8`) inside `<main>`, then a quiet footer. Admin pages use the full column; staff detail pages and Profile cap at `max-w-3xl`.
+- Home screens lead with work, not links. Admin home is the open-shift queue (soonest first, each row with its cascade tier, when the window ends, and pending bids), then Recently assigned. Staff home is the next shift, then open shifts for them with a Bid action, then the coming days.
+- The admin shift page is a workbench: callout, bidders and activity in the left two-thirds, the shift's facts in a sticky right panel (first on phones). One containment layer: inside a card, sections are split by hairlines, never boxed again.
+- Every data route has a loading skeleton in its content's shape (`loading.tsx`) and an error screen with a retry (`(dashboard)/error.tsx`).
 - Spacing follows Tailwind's 4px scale; cards use 16-20px internal padding, sections are separated by 24-32px.
 - Breakpoints: `sm` 640px (phone to larger layouts, input text size), `md` 768px (side-by-side schedule grid + day panel), `lg` 1024px (wider gutters, two-column detail pages).
 - Phone (390px) is a first-class target: controls wrap onto one row where they fit, grids keep every day of a week visible, and anything that must scroll sideways (Location Schedule, month heatmap, outreach log) shows an edge fade via `ScrollAreaX` so overflow is never hidden.

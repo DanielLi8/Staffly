@@ -42,9 +42,9 @@ export default async function AdminWorkersPage() {
         <div className="card-base overflow-hidden">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-neutral-200 bg-neutral-50/80 text-left text-2xs font-bold uppercase tracking-wider text-neutral-500">
+              <tr className="border-b border-neutral-200 bg-neutral-50/80 text-left text-xs font-medium text-neutral-500">
                 <th className="px-4 py-3">Name</th>
-                <th className="px-4 py-3 hidden md:table-cell">Role &amp; department</th>
+                <th className="px-4 py-3 hidden md:table-cell">Role and department</th>
                 <th className="px-4 py-3 hidden sm:table-cell text-right">Bids</th>
                 <th className="px-4 py-3 hidden sm:table-cell text-right">Assigned</th>
                 <th className="px-4 py-3 text-right">Action</th>
@@ -60,7 +60,7 @@ export default async function AdminWorkersPage() {
                         <div className="flex items-center gap-2 flex-wrap">
                           <p className="font-semibold text-neutral-900 leading-tight">{worker.name}</p>
                           {worker.isTeamLead && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-primary-50 text-primary-700 text-2xs font-bold uppercase tracking-wide px-2 py-0.5">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-primary-50 text-primary-700 text-2xs font-semibold px-2 py-0.5">
                               <ShieldCheck className="w-3 h-3" aria-hidden />
                               Team Lead
                             </span>

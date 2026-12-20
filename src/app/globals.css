@@ -1,8 +1,8 @@
 /* Hallmark · checked: 2026-12-19 · genre: modern-minimal (inferred) · shape: app screen · design.md: DESIGN.md (locked)
  * floor: fixed 63 (meta strings, arrow links), 34 (overflow-x clip), 48 (stripe colours as tokens), 19 (step labels)
- * kept by DESIGN.md: 67 (uppercase micro-labels, its Label style) · 19 for time ranges (an en dash is the range mark)
- * structural: printed, not rebuilt: 4 (cards inside the callout and bidder cards), missing loading and error states
- * built: the project · redesign: polish · v2.0.0 */
+ * fixed in the redesign: 67 (labels are sentence case), 4 (one containment layer on the shift page), loading and error states
+ * kept by DESIGN.md: uppercase status pills (its Sentence Case Rule exception) · 19 for time ranges (an en dash is the range mark)
+ * built: the project · redesign: full (app screens: admin home, staff home, admin shift page) · v2.0.0 */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -121,6 +121,6 @@
   }
 
   .pill-muted {
-    @apply inline-flex items-center rounded-full bg-neutral-100 px-2.5 py-0.5 text-2xs font-semibold uppercase tracking-wider text-neutral-600;
+    @apply inline-flex items-center rounded-full bg-neutral-100 px-2.5 py-0.5 text-2xs font-semibold text-neutral-600;
   }
 }

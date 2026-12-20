@@ -93,8 +93,8 @@ export default async function WorkerBidsPage({
       <div className="card-base overflow-hidden">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-neutral-200 bg-neutral-50/80 text-left text-2xs font-bold uppercase tracking-wider text-neutral-500">
-              <th className="px-4 py-3">Unit &amp; Role</th>
+            <tr className="border-b border-neutral-200 bg-neutral-50/80 text-left text-xs font-medium text-neutral-500">
+              <th className="px-4 py-3">Unit and role</th>
               <th className="px-4 py-3 hidden sm:table-cell">Shift date</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3 text-right">Action</th>
@@ -176,7 +176,9 @@ export default async function WorkerBidsPage({
         </table>
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-neutral-100 bg-neutral-50/50 text-xs text-neutral-500">
           <p>
-            Showing {total === 0 ? 0 : skip + 1}–{Math.min(skip + PAGE_SIZE, total)} of {total} entries
+            {totalPages > 1
+              ? `Showing ${skip + 1} to ${Math.min(skip + PAGE_SIZE, total)} of ${total} bids`
+              : `${total} bid${total === 1 ? "" : "s"}`}
           </p>
           <div className="flex items-center gap-2">
             {page > 1 ? (

@@ -101,7 +101,7 @@ export function ScheduleMonthGrid({
     <div className="card-base overflow-hidden select-none" role="region" aria-label={label}>
       <div className="grid grid-cols-7 border-b border-neutral-200 bg-neutral-50/80" aria-hidden>
         {WEEKDAY_LABELS.map((d) => (
-          <div key={d} className="py-2 text-center text-2xs sm:text-xs font-bold uppercase tracking-wide text-neutral-600">
+          <div key={d} className="py-2 text-center text-xs font-semibold text-neutral-600">
             {d}
           </div>
         ))}

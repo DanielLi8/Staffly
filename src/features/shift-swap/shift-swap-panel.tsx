@@ -171,7 +171,7 @@ export function ShiftSwapPanel({ kind, onClose }: { kind: ShiftSwapKind; onClose
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-neutral-200">
           <div>
-            <p className="text-2xs font-bold uppercase tracking-wide text-primary-500">Step {step} of 3</p>
+            <p className="text-sm font-medium text-primary-700">Step {step} of 3</p>
             <h2 id="shift-swap-panel-title" className="text-lg font-semibold text-primary-900">
               {KIND_LABEL[kind]}
             </h2>
@@ -241,7 +241,7 @@ export function ShiftSwapPanel({ kind, onClose }: { kind: ShiftSwapKind; onClose
               <div className="space-y-3">
                 {swapByDay.map(([day, rows]) => (
                   <div key={day}>
-                    <p className="text-2xs font-bold uppercase tracking-wide text-neutral-500 mb-1">
+                    <p className="text-xs font-medium text-neutral-500 mb-1">
                       {hospitalWeekday(rows[0].startsAt)}, {day}
                     </p>
                     <div className="space-y-1.5">

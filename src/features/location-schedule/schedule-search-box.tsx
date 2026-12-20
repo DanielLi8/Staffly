@@ -128,7 +128,7 @@ function SingleScopeSearch({
   return (
     <div ref={containerRef} className="relative w-full">
       <label className="relative block" htmlFor={inputId}>
-        <span className="mb-1 block text-xs font-bold uppercase tracking-wider text-neutral-500">{label}</span>
+        <span className="mb-1 block text-sm font-medium text-neutral-700">{label}</span>
         <span className="relative block">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-neutral-400"
@@ -217,7 +217,7 @@ function ResultRow({
     >
       <span className="font-medium text-neutral-900 truncate">{primary}</span>
       {secondary && (
-        <span className="text-xs text-neutral-500 uppercase shrink-0 max-w-[55%] truncate text-right">
+        <span className="text-xs text-neutral-500 shrink-0 max-w-[55%] truncate text-right">
           {secondary}
         </span>
       )}

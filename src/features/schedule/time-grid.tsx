@@ -82,7 +82,7 @@ export function ScheduleTimeGrid({
             <>
               <span
                 className={cn(
-                  "text-2xs sm:text-xs font-bold uppercase tracking-wide",
+                  "text-xs font-semibold",
                   isToday ? "text-primary-800" : "text-neutral-600"
                 )}
               >

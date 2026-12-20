@@ -100,7 +100,7 @@ export function FillDashboardPanel({ data, now = new Date() }: { data: FillDashb
       <CardHeader className="flex flex-wrap items-center justify-between gap-3">
         <CardTitle className="flex items-center gap-2">
           Callout cascade
-          <Badge className={cn("text-2xs font-bold uppercase tracking-wide", CAMPAIGN_STATUS_STYLE[campaign.status])}>
+          <Badge className={cn("text-2xs font-bold uppercase", CAMPAIGN_STATUS_STYLE[campaign.status])}>
             {CAMPAIGN_STATUS_LABEL[campaign.status]}
           </Badge>
         </CardTitle>
@@ -118,7 +118,7 @@ export function FillDashboardPanel({ data, now = new Date() }: { data: FillDashb
         {campaign.openingDispatchAt && (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-800"
+            className="flex items-start gap-2 rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-800"
           >
             <Hourglass className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
             <span>
@@ -131,7 +131,7 @@ export function FillDashboardPanel({ data, now = new Date() }: { data: FillDashb
         {campaign.pastStartReminderAt && (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800"
+            className="flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800"
           >
             <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
             <span>
@@ -142,7 +142,7 @@ export function FillDashboardPanel({ data, now = new Date() }: { data: FillDashb
         )}
 
         {/* Headline metrics */}
-        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
           <Metric label="Remaining gap" value={data.remainingGap === 0 ? "Filled" : `${data.remainingGap} worker`} />
           <Metric label="Elapsed" value={formatMinutes(data.elapsedMinutes)} />
           <Metric
@@ -154,10 +154,10 @@ export function FillDashboardPanel({ data, now = new Date() }: { data: FillDashb
 
         {/* Tier progress */}
         <div className="space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
+          <h3 className="text-sm font-semibold text-neutral-800">
             Tiers
           </h3>
-          <ol className="space-y-2">
+          <ol className="divide-y divide-neutral-100 border-y border-neutral-100">
             {data.tiers.map((tier) => {
               const active = tier.tier === campaign.currentTier;
               const passed = tier.tier < campaign.currentTier;
@@ -165,12 +165,8 @@ export function FillDashboardPanel({ data, now = new Date() }: { data: FillDashb
                 <li
                   key={tier.tier}
                   className={cn(
-                    "flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm",
-                    active
-                      ? "border-primary-300 bg-primary-50"
-                      : passed
-                        ? "border-neutral-200 bg-neutral-50 text-neutral-500"
-                        : "border-neutral-200 bg-white text-neutral-500"
+                    "flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm",
+                    active ? "bg-primary-50 text-primary-900" : passed ? "text-neutral-500" : "text-neutral-600"
                   )}
                 >
                   <span className="min-w-0">
@@ -179,6 +175,7 @@ export function FillDashboardPanel({ data, now = new Date() }: { data: FillDashb
                   </span>
                   <span className="text-xs whitespace-nowrap">
                     {tier.reachedCount} of {tier.candidateCount} reached, {tier.windowMinutes}-minute window
+                    {active && <span className="sr-only"> (current tier)</span>}
                   </span>
                 </li>
               );
@@ -188,7 +185,7 @@ export function FillDashboardPanel({ data, now = new Date() }: { data: FillDashb
 
         {/* Controls, or how outreach ended */}
         <div className="space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
+          <h3 className="text-sm font-semibold text-neutral-800">
             {isCampaignTerminal(campaign.status) ? "Outreach" : "Controls"}
           </h3>
           {/* Mounted in both states so a control that lost a race (e.g. Advance
@@ -205,7 +202,7 @@ export function FillDashboardPanel({ data, now = new Date() }: { data: FillDashb
 
         {/* Delivery tracking */}
         <div className="space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
+          <h3 className="text-sm font-semibold text-neutral-800">
             Outreach log
           </h3>
           {data.reached.length === 0 ? (
@@ -214,7 +211,7 @@ export function FillDashboardPanel({ data, now = new Date() }: { data: FillDashb
             <ScrollAreaX label="Outreach log">
               <table className="w-full min-w-[32rem] text-sm">
                 <thead>
-                  <tr className="text-left text-xs uppercase tracking-wide text-neutral-500">
+                  <tr className="text-left text-xs text-neutral-500">
                     <th className="pb-2 pr-3 font-medium">Staff</th>
                     <th className="pb-2 pr-3 font-medium">Tier</th>
                     <th className="pb-2 pr-3 font-medium">Response</th>
@@ -266,7 +263,7 @@ function BiddingStatus({ data }: { data: FillDashboard }) {
     return (
       <div
         role="status"
-        className="flex items-start gap-2 rounded-md border border-primary-200 bg-primary-50 px-3 py-2 text-sm text-primary-800"
+        className="flex items-start gap-2 rounded-md bg-primary-50 px-3 py-2 text-sm text-primary-800"
       >
         <Inbox className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
         <span>
@@ -290,7 +287,7 @@ function BiddingStatus({ data }: { data: FillDashboard }) {
   return (
     <div
       role="status"
-      className="flex items-start gap-2 rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-700"
+      className="flex items-start gap-2 rounded-md bg-neutral-100 px-3 py-2 text-sm text-neutral-700"
     >
       <Lock className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
       <span>
@@ -333,11 +330,9 @@ export function describeOutreachEnd(data: FillDashboard, now: Date): string {
 
 function Metric({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2">
-      <dt className="text-2xs font-semibold uppercase tracking-wider text-neutral-500">
-        {label}
-      </dt>
-      <dd className="mt-0.5 text-base font-semibold text-neutral-900">{value}</dd>
+    <div className="min-w-0">
+      <dt className="text-xs text-neutral-500">{label}</dt>
+      <dd className="mt-0.5 text-lg font-semibold text-neutral-900 tabular-nums">{value}</dd>
     </div>
   );
 }

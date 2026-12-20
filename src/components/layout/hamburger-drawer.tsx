@@ -60,7 +60,7 @@ export function HamburgerDrawer({ userName, homeHref, topLinks = [], moreLinks =
             <p className="truncate font-semibold text-neutral-900">
               {userName}
               {role === "ADMIN" && (
-                <span className="ml-1.5 rounded bg-primary-50 px-1.5 py-0.5 align-middle text-2xs font-bold uppercase tracking-wide text-primary-700">
+                <span className="ml-1.5 rounded bg-primary-50 px-1.5 py-0.5 align-middle text-2xs font-semibold text-primary-700">
                   Admin
                 </span>
               )}
@@ -77,7 +77,7 @@ export function HamburgerDrawer({ userName, homeHref, topLinks = [], moreLinks =
 
         {role === "ADMIN" && (
           <div className="border-b border-neutral-100 px-4 py-3">
-            <p className="pb-1.5 text-2xs font-bold uppercase tracking-wider text-neutral-500">View as</p>
+            <p className="pb-1.5 text-xs font-medium text-neutral-500">View as</p>
             <div className="flex gap-1 rounded-lg bg-neutral-100 p-1">
               <form action={setAdminViewMode} className="flex-1">
                 <button
@@ -161,7 +161,7 @@ export function HamburgerDrawer({ userName, homeHref, topLinks = [], moreLinks =
 
         {moreLinks.length > 0 && (
           <div className="mt-2 flex-1 overflow-y-auto px-2">
-            <p className="px-3 pb-1 text-2xs font-bold uppercase tracking-wider text-neutral-500">More</p>
+            <p className="px-3 pb-1 text-xs font-medium text-neutral-500">More</p>
             <div className="space-y-0.5">
               {moreLinks.map((l) => (
                 <Link
