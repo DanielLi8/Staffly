@@ -218,6 +218,13 @@ export async function assignWorker(shiftId: string, workerId: string): Promise<A
 /** Statuses a shift can still be edited or cancelled in; see `canCancelShift`. */
 const MUTABLE_STATUSES: ShiftStatus[] = ["OPEN", "ASSIGNED"];
 
+/** How a refusal names a shift that is past editing. */
+const TERMINAL_STATUS_WORDING: Partial<Record<ShiftStatus, string>> = {
+  CANCELLED: "cancelled",
+  CLOSED: "closed",
+  SICK_CALL: "a sick call",
+};
+
 const editShiftTimeSchema = z.object({
   shiftId: z.string().min(1),
   startsAt: z.coerce.date({ invalid_type_error: "Enter a valid start date and time" }),
@@ -279,7 +286,7 @@ export async function editShiftTime(
     return {
       ok: false,
       fieldErrors: {},
-      formError: `This shift is ${shift.status === "CANCELLED" ? "cancelled" : "closed"} and can no longer be edited.`,
+      formError: `This shift is ${TERMINAL_STATUS_WORDING[shift.status] ?? "closed"} and can no longer be edited.`,
     };
   }
 
@@ -349,7 +356,7 @@ export async function cancelShift(shiftId: string, expectedVersion: number): Pro
   if (!outcome.ok) {
     const current = await db.shift.findUnique({ where: { id: shiftId }, select: { version: true, status: true } });
     if (current && current.version === expectedVersion && !canCancelShift(current.status)) {
-      return { ok: false, error: `This shift is ${current.status === "CANCELLED" ? "already cancelled" : "closed"}.` };
+      return { ok: false, error: `This shift is ${current.status === "CANCELLED" ? "already cancelled" : TERMINAL_STATUS_WORDING[current.status] ?? "closed"}.` };
     }
     return { ok: false, error: `${await describeShiftConflict(shiftId)} ${REVIEW_AND_RETRY}` };
   }

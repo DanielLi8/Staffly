@@ -22,6 +22,7 @@ export const SHIFT_CHANGE_ACTIONS = [
   "WORKER_ASSIGNED",
   "SHIFT_CANCELLED",
   "SHIFT_TIME_EDITED",
+  "SICK_CALL_RECORDED",
   SWAP_REASSIGNED_ACTION.SWAP,
   SWAP_REASSIGNED_ACTION.GIVEAWAY,
 ] as const;
@@ -47,6 +48,9 @@ export function shiftConflictMessage(state: ShiftConflictState): string {
     return `This shift was just cancelled${by(lastChange, "SHIFT_CANCELLED")}.`;
   }
   if (status === "CLOSED") return "This shift is closed.";
+  if (status === "SICK_CALL") {
+    return `This shift was just marked as a sick call${by(lastChange, "SICK_CALL_RECORDED")}.`;
+  }
 
   if (lastChange?.action === "SHIFT_TIME_EDITED") {
     return `${lastChange.actorName} just changed this shift's hours to ${formatShiftRange(state.startsAt, state.endsAt)}.`;

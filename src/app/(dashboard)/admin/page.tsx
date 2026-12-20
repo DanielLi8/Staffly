@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, Plus, Thermometer } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
@@ -32,7 +32,17 @@ export default async function AdminDashboardPage() {
   const session = await getSession();
   if (!session || session.user.role !== "ADMIN") redirect("/worker/shifts");
 
-  const [openShifts, assignedShifts] = await Promise.all([
+  const [pendingSickCalls, openShifts, assignedShifts] = await Promise.all([
+    // A sick call stays here until the admin posts cover or leaves it
+    // uncovered, or the shift is over and the question is moot.
+    db.sickCall.findMany({
+      where: { status: "PENDING", shift: { endsAt: { gt: new Date() } } },
+      orderBy: { shift: { startsAt: "asc" } },
+      include: {
+        worker: { select: { name: true } },
+        shift: { select: { id: true, startsAt: true, endsAt: true, roleNeeded: true, department: { select: { name: true } } } },
+      },
+    }),
     db.shift.findMany({
       where: { status: "OPEN" },
       orderBy: { startsAt: "asc" },
@@ -65,6 +75,46 @@ export default async function AdminDashboardPage() {
           Create New Shift
         </Link>
       </div>
+
+      {pendingSickCalls.length > 0 && (
+        <section aria-labelledby="sick-calls-heading">
+          <div className="flex items-center justify-between mb-4">
+            <h2 id="sick-calls-heading" className="section-title">
+              Sick calls to decide
+            </h2>
+            <span className="text-sm text-neutral-500">{pendingSickCalls.length} waiting</span>
+          </div>
+          <div className="card-base overflow-hidden border-amber-200">
+            <ul className="divide-y divide-amber-100">
+              {pendingSickCalls.map((sickCall) => (
+                <li key={sickCall.id}>
+                  <Link
+                    href={`/admin/shifts/${sickCall.shift.id}`}
+                    className="flex items-center gap-3 px-4 py-3 bg-amber-50/60 hover:bg-amber-50 transition-colors"
+                  >
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-amber-200 bg-white text-amber-800">
+                      <Thermometer className="h-4 w-4" aria-hidden />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-neutral-900">
+                        {sickCall.worker.name} called in sick
+                      </span>
+                      <span className="block text-xs text-neutral-600 tabular-nums">
+                        {sickCall.shift.department.name}, {sickCall.shift.roleNeeded}, {formatCalendarDay(sickCall.shift.startsAt)},{" "}
+                        <span className="whitespace-nowrap">
+                          {formatShiftRange(sickCall.shift.startsAt, sickCall.shift.endsAt)}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="hidden sm:inline text-sm font-medium text-primary-700 whitespace-nowrap">Decide cover</span>
+                    <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" aria-hidden />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
 
       <section>
         <div className="flex items-center justify-between mb-4">

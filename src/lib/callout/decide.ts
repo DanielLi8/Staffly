@@ -69,7 +69,7 @@ export function isCampaignTerminal(status: CampaignState["status"]): boolean {
 }
 
 export interface DecisionShift {
-  status: "OPEN" | "ASSIGNED" | "CLOSED" | "CANCELLED";
+  status: "OPEN" | "ASSIGNED" | "CLOSED" | "CANCELLED" | "SICK_CALL";
   startsAt: Date;
 }
 

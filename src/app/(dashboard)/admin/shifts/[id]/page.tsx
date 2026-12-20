@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
-import { ChevronLeft, CalendarClock, MapPin, Clock, User, FileText } from "lucide-react";
+import { ChevronLeft, CalendarClock, MapPin, Clock, User, FileText, Thermometer } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ShiftStatusBadge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
@@ -9,7 +9,8 @@ import { FillDashboardPanel } from "@/features/callout/fill-dashboard";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { loadFillDashboard } from "@/lib/callout/dashboard";
-import { formatShiftDate, formatDate } from "@/lib/utils";
+import { formatShiftDate, formatDate, formatShiftRange } from "@/lib/utils";
+import { hospitalDateTime, hospitalMonthDay, hospitalWeekday } from "@/lib/timezone";
 import { CancelShiftButton } from "./cancel-shift-button";
 import { EditShiftTimeForm } from "./edit-shift-time-form";
 import { canCancelShift } from "@/lib/shift-status";
@@ -17,6 +18,9 @@ import { SWAP_REASSIGNED_ACTION_LABEL } from "@/lib/shift-swap/audit";
 import { LiveRefresh } from "@/features/live/live-refresh";
 import { formatLiveTopic, LIVE_POLL_INTERVAL_MS, type LiveTopic } from "@/lib/live/topics";
 import { liveRevision } from "@/lib/live/revision";
+import { RecordSickCallButton } from "@/features/sick-call/record-sick-call-button";
+import { SickCallCard, type SickCallCardData } from "@/features/sick-call/sick-call-card";
+import { coverShiftWindow, sickCallBlockReason } from "@/lib/sick-call/rules";
 
 export async function generateMetadata({ params }: { params: { id: string } }) {
   const shift = await db.shift.findUnique({ where: { id: params.id }, select: { title: true } });
@@ -45,6 +49,14 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
         orderBy: { createdAt: "asc" },
         include: { actor: { select: { id: true, name: true } } },
       },
+      sickCall: {
+        include: {
+          worker: { select: { name: true } },
+          recordedBy: { select: { name: true } },
+          decidedBy: { select: { name: true } },
+        },
+      },
+      coversSickCall: { select: { shiftId: true, worker: { select: { name: true } } } },
     },
   });
 
@@ -56,6 +68,9 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
   if (!dashboard) notFound();
 
   const shiftOpen = shift.status === "OPEN";
+  const now = new Date();
+  const canRecordSickCall = sickCallBlockReason(shift, now) === null;
+  const sickCallCard = shift.sickCall ? sickCallCardData(shift, shift.sickCall, now) : null;
 
   return (
     <LiveRefresh
@@ -84,7 +99,15 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
             </p>
             <p className="text-sm text-neutral-500">Posted by {shift.createdBy.name}</p>
           </div>
-          <div className="shrink-0">
+          <div className="shrink-0 flex flex-wrap items-start justify-end gap-2">
+            {canRecordSickCall && shift.assignedWorker && (
+              <RecordSickCallButton
+                shiftId={shift.id}
+                version={shift.version}
+                workerName={shift.assignedWorker.name}
+                shiftLabel={shiftWhenLabel(shift.startsAt, shift.endsAt)}
+              />
+            )}
             <CancelShiftButton
               shiftId={shift.id}
               version={shift.version}
@@ -92,6 +115,21 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
             />
           </div>
         </div>
+
+        {sickCallCard && <SickCallCard data={sickCallCard} />}
+
+        {shift.coversSickCall && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-neutral-800">
+            <Thermometer className="h-4 w-4 text-amber-800" aria-hidden="true" />
+            <span>Covering {shift.coversSickCall.worker.name}&apos;s sick call.</span>
+            <Link
+              href={`/admin/shifts/${shift.coversSickCall.shiftId}`}
+              className="font-semibold text-primary-700 hover:text-primary-900"
+            >
+              View original shift
+            </Link>
+          </div>
+        )}
 
         {/* Workbench: the callout and its bidders on the left, where the award
             happens; the shift's facts stay in view on the right (first on phones). */}
@@ -113,7 +151,9 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
               </Card>
             )}
 
-            <FillDashboardPanel data={dashboard} />
+            {/* Only a shift that is or was out on callout has a cascade to show; a
+                rostered or sick-call shift would just get an empty box. */}
+            {(dashboard.campaign || shiftOpen) && <FillDashboardPanel data={dashboard} />}
 
             {/* Bidder list */}
             <Card>
@@ -169,12 +209,18 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
                   {formatShiftDate(shift.startsAt)}
                 </InfoRow>
                 <InfoRow icon={Clock} label="Hours">
-                  <EditShiftTimeForm
-                    shiftId={shift.id}
-                    startsAt={shift.startsAt}
-                    endsAt={shift.endsAt}
-                    version={shift.version}
-                  />
+                  {/* Same statuses editShiftTime accepts: no pencil on a shift the
+                      server would refuse to change. */}
+                  {canCancelShift(shift.status) ? (
+                    <EditShiftTimeForm
+                      shiftId={shift.id}
+                      startsAt={shift.startsAt}
+                      endsAt={shift.endsAt}
+                      version={shift.version}
+                    />
+                  ) : (
+                    formatShiftRange(shift.startsAt, shift.endsAt)
+                  )}
                 </InfoRow>
                 <InfoRow icon={MapPin} label="Location">
                   {shift.location}
@@ -232,7 +278,45 @@ function formatActivityAction(action: string): string {
     CALLOUT_EXHAUSTED: "All tiers contacted",
     CALLOUT_FILLED: "Callout closed - shift filled",
     CALLOUT_PAST_START: "Shift start passed unfilled",
+    SICK_CALL_RECORDED: "Sick call recorded",
+    SICK_CALL_COVER_POSTED: "Cover callout posted",
+    SICK_CALL_LEFT_UNCOVERED: "Left uncovered",
     ...SWAP_REASSIGNED_ACTION_LABEL,
   };
   return map[action] ?? action;
+}
+
+function sickCallCardData(
+  shift: { startsAt: Date; endsAt: Date },
+  sickCall: {
+    id: string;
+    status: SickCallCardData["status"];
+    note: string | null;
+    createdAt: Date;
+    decidedAt: Date | null;
+    coverShiftId: string | null;
+    worker: { name: string };
+    recordedBy: { name: string };
+    decidedBy: { name: string } | null;
+  },
+  now: Date
+): SickCallCardData {
+  const cover = coverShiftWindow(shift, now);
+  return {
+    id: sickCall.id,
+    status: sickCall.status,
+    workerName: sickCall.worker.name,
+    recordedByName: sickCall.recordedBy.name,
+    recordedAtLabel: hospitalDateTime(sickCall.createdAt),
+    note: sickCall.note,
+    decidedByName: sickCall.decidedBy?.name ?? null,
+    decidedAtLabel: sickCall.decidedAt ? hospitalDateTime(sickCall.decidedAt) : null,
+    coverShiftId: sickCall.coverShiftId,
+    coverWindowLabel: cover ? shiftWhenLabel(cover.startsAt, cover.endsAt) : null,
+  };
+}
+
+/** "Mon, Dec 21, 7:00 AM – 7:00 PM". */
+function shiftWhenLabel(startsAt: Date, endsAt: Date): string {
+  return `${hospitalWeekday(startsAt)}, ${hospitalMonthDay(startsAt)}, ${formatShiftRange(startsAt, endsAt)}`;
 }

@@ -15,7 +15,7 @@ export interface GridShift {
   endsAt: Date;
   unit: string;
   roleNeeded: string;
-  status: "OPEN" | "ASSIGNED" | "CLOSED" | "CANCELLED";
+  status: "OPEN" | "ASSIGNED" | "CLOSED" | "CANCELLED" | "SICK_CALL";
   assignedWorkerId: string | null;
 }
 
