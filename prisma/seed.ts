@@ -11,7 +11,7 @@ import {
   startOfWeek,
 } from "date-fns";
 import { TEMPLATE_PRESETS } from "../src/lib/staffing/templates";
-import { addDaysToKey, hospitalDate } from "../src/lib/timezone";
+import { addDaysToKey, hospitalDate, hospitalInstant } from "../src/lib/timezone";
 
 const prisma = new PrismaClient();
 
@@ -164,6 +164,8 @@ async function main() {
       { departmentId: deptMED.id, userId: workers[2].id, title: "RN" },
     ],
   });
+
+  await seedMedSurgRoster(deptMED.id, hospital.id, workerPassword, admin.id);
 
   const today = new Date();
 
@@ -562,6 +564,7 @@ async function main() {
   console.log("  Staff:      worker1@staffly.com / worker123 (Maria Santos – Emergency RN)");
   console.log("  Staff:      worker2@staffly.com / worker123 (David Kim – ICU RN)");
   console.log("  Staff:      worker3@staffly.com / worker123 (Aisha Patel – Med/Surg RN)");
+  console.log("  Staff:      med1..med11@staffly.com / worker123 (Med/Surg unit roster)");
 }
 
 /**
@@ -629,6 +632,71 @@ async function seedStaffingTargets(depts: { ER: string; ICU: string; MED: string
       { templateId: tpl("N"), date: addDaysToKey(today, 10), role: "PSW", count: 3, reason: "Two 1:1 patient watches", setById: adminId },
     ],
   });
+}
+
+/**
+ * A fuller Med/Surg roster for the unit schedule entry grid: RNs, RPNs and
+ * PSWs (login `med1@staffly.com` ... / worker123), each with a simple
+ * repeating Day or Evening rotation for this hospital month so the grid and
+ * its needed-vs-scheduled counts have something real on first load. Day/Day
+ * and Evening/Evening rotations keep 16 h rest and at most 3 days in a row.
+ */
+async function seedMedSurgRoster(medId: string, hospitalId: string, password: string, adminId: string) {
+  const people: [string, string][] = [
+    ["Grace Liu", "Registered Nurse"],
+    ["Omar Haddad", "Registered Nurse"],
+    ["Hannah Byrne", "Registered Nurse"],
+    ["Daniel Okoro", "Registered Nurse"],
+    ["Sofia Romano", "Registered Nurse"],
+    ["Ethan Clarke", "Registered Nurse"],
+    ["Fatima Noor", "Registered Practical Nurse"],
+    ["Lucas Tremblay", "Registered Practical Nurse"],
+    ["Mei Wong", "Registered Practical Nurse"],
+    ["Rosa Alvarez", "Personal Support Worker"],
+    ["Kwame Mensah", "Personal Support Worker"],
+  ];
+  const med = await prisma.department.findUniqueOrThrow({ where: { id: medId } });
+  const today = hospitalDate(new Date());
+  const first = `${today.slice(0, 7)}-01`;
+  for (const [i, [name, position]] of people.entries()) {
+    const user = await prisma.user.create({
+      data: {
+        name,
+        email: `med${i + 1}@staffly.com`,
+        password,
+        role: Role.STAFF,
+        department: "MED",
+        position,
+        hospitalId,
+        hireDate: new Date(2015 + (i % 9), i % 12, 1),
+      },
+    });
+    await prisma.departmentMembership.create({
+      data: { departmentId: medId, userId: user.id, title: { "Registered Nurse": "RN", "Registered Practical Nurse": "RPN" }[position] ?? "PSW" },
+    });
+    const evening = i % 2 === 1;
+    const [startMinute, endMinute] = evening ? [15 * 60, 23 * 60] : [7 * 60, 15 * 60];
+    for (let d = 0; d < 31; d++) {
+      const day = addDaysToKey(first, d);
+      if (day.slice(0, 7) !== first.slice(0, 7)) break;
+      if ((d + i) % 7 > 2) continue;
+      await prisma.shift.create({
+        data: {
+          title: `${med.name} (${med.code}) - ${position}`,
+          unit: "5C",
+          departmentId: medId,
+          roleNeeded: position,
+          location: "St. Joseph's Health Centre - 30 The Queensway",
+          startsAt: hospitalInstant(day, startMinute),
+          endsAt: hospitalInstant(day, endMinute),
+          status: ShiftStatus.ASSIGNED,
+          assignedWorkerId: user.id,
+          createdById: adminId,
+          hospitalId,
+        },
+      });
+    }
+  }
 }
 
 main()

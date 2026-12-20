@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { format, eachDayOfInterval } from "date-fns";
 import Link from "next/link";
-import { Search as SearchIcon, Users } from "lucide-react";
+import { CalendarPlus, Search as SearchIcon, Users } from "lucide-react";
 import { getSession, actorFromSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { Actor } from "@/lib/authz";
@@ -162,6 +162,13 @@ async function DepartmentMode({
         >
           <Users className="h-4 w-4" aria-hidden />
           Staffing targets
+        </Link>
+        <Link
+          href={`/admin/departments/${departmentId}/schedule?month=${format(anchor, "yyyy-MM")}`}
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md bg-primary-700 px-3 text-sm font-medium text-white transition-colors hover:bg-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
+        >
+          <CalendarPlus className="h-4 w-4" aria-hidden />
+          Enter schedule
         </Link>
       </div>
 
