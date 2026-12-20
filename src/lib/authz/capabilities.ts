@@ -758,16 +758,24 @@ export const UNGATED_ENTRY_POINTS = {
   "src/app/api/inngest/route.ts#GET": { gate: "inngest-signing-key", note: "Callout engine steps." },
   "src/app/api/inngest/route.ts#POST": { gate: "inngest-signing-key", note: "Callout engine steps." },
   "src/app/api/inngest/route.ts#PUT": { gate: "inngest-signing-key", note: "Callout engine steps." },
-  "src/app/api/webhooks/twilio/inbound-sms/route.ts#POST": {
-    gate: "twilio-signature",
+  "src/app/api/webhooks/telephony/inbound-sms/route.ts#POST": {
+    gate: "provider-signature",
     note: "Sender resolved by verified phone; acceptance through submitBid.",
   },
-  "src/app/api/webhooks/twilio/voice/route.ts#POST": { gate: "twilio-signature", note: "IVR prompt." },
+  "src/app/api/webhooks/telephony/status/route.ts#POST": { gate: "provider-signature", note: "Delivery status." },
+  "src/app/api/webhooks/twilio/inbound-sms/route.ts#POST": {
+    gate: "provider-signature",
+    note: "Deprecated alias of the telephony inbound-sms route.",
+  },
+  "src/app/api/webhooks/twilio/voice/route.ts#POST": { gate: "provider-signature", note: "IVR prompt." },
   "src/app/api/webhooks/twilio/voice-response/route.ts#POST": {
-    gate: "twilio-signature",
+    gate: "provider-signature",
     note: "IVR key press; acceptance through submitBid.",
   },
-  "src/app/api/webhooks/twilio/status/route.ts#POST": { gate: "twilio-signature", note: "Delivery status." },
+  "src/app/api/webhooks/twilio/status/route.ts#POST": {
+    gate: "provider-signature",
+    note: "Deprecated alias of the telephony status route.",
+  },
 } as const satisfies Record<string, { gate: string; note: string }>;
 
 /* ------------------------------------------------------------- evaluation */

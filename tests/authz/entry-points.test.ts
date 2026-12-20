@@ -242,7 +242,7 @@ describe("ungated entry points", () => {
 
   it.each(
     Object.entries(UNGATED_ENTRY_POINTS)
-      .filter(([, v]) => v.gate === "twilio-signature")
+      .filter(([, v]) => v.gate === "provider-signature")
       .map(([id]) => id)
   )("%s refuses an unsigned request before reading anything", async (id) => {
     const { byId } = await entryPoints();
