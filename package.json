@@ -15,7 +15,10 @@
     "prisma": "prisma"
   },
   "dependencies": {
+    "@astryxdesign/core": "^0.7.30",
+    "@astryxdesign/theme-neutral": "^0.7.30",
     "@prisma/client": "^5.22.0",
+    "@stylexjs/stylex": "^0.19.2",
     "bcryptjs": "^2.4.3",
     "clsx": "^2.1.1",
     "date-fns": "^3.6.0",
@@ -34,6 +37,7 @@
     "seed": "ts-node --project prisma/tsconfig.json prisma/seed.ts"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "^0.7.30",
     "@playwright/test": "^1.48.2",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.0.0",

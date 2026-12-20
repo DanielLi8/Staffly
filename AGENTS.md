@@ -125,6 +125,7 @@ This file is the project's committed home for project-intrinsic agent knowledge:
 - Project-level design skills live in `.claude/skills/`: Impeccable (`/impeccable audit|critique|polish|...`, installed with `npx impeccable install --providers=claude --scope=project`, refresh with `npx impeccable update`) and Emil Kowalski's web skills (`emil-design-eng`, `review-animations`, `mobile-native`, ...; pinned in `skills-lock.json`, refresh with `DISABLE_TELEMETRY=1 npx skills@latest update -p` - that CLI needs Node >= 22.20, the repo itself runs on Node 20). Native-only skills (`write-swift`, `animate-expo`) are deliberately not installed.
 - `.impeccable/config.json` turns Impeccable telemetry, its update check, and its per-edit hook off for everyone; don't re-enable them in the shared config. The engine binary (`.claude/skills/impeccable/scripts/bin/`) is gitignored - the launcher downloads it (checksum-verified) into `~/.impeccable/` on first use. Run its detector by hand: `.claude/skills/impeccable/scripts/impeccable detect --json src`.
 - Type scale is set centrally (`tailwind.config.ts` `fontFamily`/`fontSize`; DESIGN.md "Typography"): `text-xs`/`sm`/`base` are raised to 14/15/16px and `text-2xs` (13px) replaces every old `text-[9-11px]` - don't reintroduce arbitrary px sizes. Keep the fallback inside `var(--font-inter, Inter)`: a stale dev CSS chunk once left `--font-inter` undefined and a bare `var()` silently dropped the whole app to Times.
+- **Astryx (`@astryxdesign/*` + `@stylexjs/stylex`) is installed but NOT wired into the app yet** - no `astryx.css`/theme import, no `<Theme>`, no component in use. Its generated rules (the `ASTRYX:START` block at the end of this file) describe Astryx-built UI; until a migration is decided, DESIGN.md's Tailwind system still governs existing screens. Blockers before any Astryx component can render: core peer-requires React >= 19 (repo is React 18 / Next 14, so this means a Next 15 upgrade), the CLI needs Node >= 22.13 (CI runs Node 20; run it with `pnpm exec astryx`), and Tailwind here is v3 (see `pnpm exec astryx docs migration/migration-setup` for the layer workaround). `pnpm exec astryx doctor` reports all of this.
 - UI invariants worth knowing before touching overlays/grids (details in `DESIGN.md` Do's/Don'ts): overlays are `z-50` (header is `z-40`) and use `useModalPanel` (`src/lib/use-modal-panel.ts`) for Escape/focus; sideways-scrolling content goes in `ScrollAreaX` (`src/components/ui/scroll-area-x.tsx`) so hidden columns are marked; text is `neutral-500`+ on white and `neutral-600`+ on tinted fills; form fields are 16px below `sm` (iOS focus-zoom); `tailwind.config.ts` sets `hoverOnlyWhenSupported`, so `hover:` never sticks on touch.
 
 ## Local dev / verification
@@ -140,3 +141,38 @@ Keep this file for knowledge useful to almost every future agent session in this
 Do not repeat what the codebase already shows; point to the authoritative file or command instead.
 Prefer rewriting or pruning existing entries over appending new ones.
 When updating this file, preserve this bar for all agents and keep entries concise.
+
+<!-- ASTRYX:START -->
+Astryx v0.7.30 · 180 components
+CLI: run every command as `pnpm exec astryx <cmd>` (shown below as `astryx ...`).
+
+SETUP (once, in app entry e.g. main.tsx) — without these, components render unstyled:
+  import "@astryxdesign/core/reset.css";
+  import "@astryxdesign/core/astryx.css";
+  reset.css makes the page follow the OS light/dark setting. Existing app whose own colors don't follow it (no light-dark() or prefers-color-scheme): add :where(html:not([data-theme])) { color-scheme: light } after the imports, plus .dark { color-scheme: dark } if it puts .dark on <html>. A <Theme> doesn't change the app's own colors.
+
+WORKFLOW — start every page from a template, never from scratch:
+1. `astryx build "<idea>"` — names the template to scaffold from and the parts it lacks.
+2. `astryx template <name> <path>` — scaffold it; keep its frame, gap and padding; replace the content.
+3. `astryx component <Name>` to read props before using one; `astryx template <Block>` prints a block example to read for a part it lacks. Astryx names differ from other libraries: buttons, badges, tokens and tabs take their text in `label` (Text, Heading and Link take children), booleans start with `is` or `has` (`isOpen`, `isDisabled`), and every input takes `value` and `onChange`.
+Changing an existing page? Keep it: skip step 2 and add components inside its sections; read a block example when it helps.
+Before you deliver a build, run `astryx doctor --built <dir>`; don't deliver it if it fails.
+When asked to share a page as one file, run `astryx experimental export <page.tsx>`: the file opens anywhere and its controls work; `--reverse` gets the source back.
+
+RULES:
+- No <div> — components handle all layout and spacing.
+- Read `astryx docs layout` before changing a template's frame.
+- Dense data = rows (Table, List/Item), not Card-wrapped lists. Badge = counts only.
+- Style with component props first, then Tailwind utilities backed by tokens. No raw hex/px.
+- Palettes and custom colors go through the theme, never :root overrides; so does a denser or roomier app, never gap and padding changes page by page. A change to one kind of part (the sidebar, its selected item, the gaps in a form) is a theme change too, not props on one page. Run `astryx theme add <slug>` to import; in code, extend an imported theme to customize it; `theme eject <slug>` only forks source. See `astryx docs theme`.
+- SELF-CHECK: re-read the file; replace any style={{…}}, raw <div>/<span>, imported .css/@apply, or hardcoded/arbitrary value (bg-[#fff], p-[13px]) with the component or a token-backed utility.
+
+`astryx help` lists every command. Key ones beyond the workflow:
+  search "<query>"   find any component / hook / doc / template
+  discover <words>   integrations you could add
+  docs <topic>       getting-started, principles, tokens, theme … (`astryx docs` lists all)
+  docs cli           commands and API reference
+  docs authoring     build an integration package, and every field it holds
+  upgrade --from <old version> --apply   run after a dependency bump
+To remove this block, run `astryx init --remove-agents`, which removes it from the agent files at the project root and in the folder you run it in; from any other file it leaves, delete everything from ASTRYX:START to ASTRYX:END.
+<!-- ASTRYX:END -->
