@@ -18,12 +18,14 @@ import { LiveRefresh } from "@/features/live/live-refresh";
 import { formatLiveTopic, LIVE_POLL_INTERVAL_MS, type LiveTopic } from "@/lib/live/topics";
 import { liveRevision } from "@/lib/live/revision";
 
-export async function generateMetadata({ params }: { params: { id: string } }) {
+export async function generateMetadata(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const shift = await db.shift.findUnique({ where: { id: params.id }, select: { title: true } });
   return { title: shift ? `${shift.title} – Staffly` : "Shift – Staffly" };
 }
 
-export default async function AdminShiftDetailPage({ params }: { params: { id: string } }) {
+export default async function AdminShiftDetailPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const session = await getSession();
   if (!session || session.user.role !== "ADMIN") redirect("/worker/shifts");
 

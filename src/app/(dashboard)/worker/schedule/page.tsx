@@ -14,11 +14,12 @@ function scheduleHref(date: Date, view: ScheduleView) {
   return `/worker/schedule?date=${format(date, "yyyy-MM-dd")}&view=${view}`;
 }
 
-export default async function WorkerSchedulePage({
-  searchParams,
-}: {
-  searchParams: { week?: string; date?: string; view?: string };
-}) {
+export default async function WorkerSchedulePage(
+  props: {
+    searchParams: Promise<{ week?: string; date?: string; view?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const session = await getSession();
   if (!session) redirect("/login");
   const actor = actorFromSession(session);

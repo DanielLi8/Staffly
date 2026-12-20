@@ -39,11 +39,12 @@ function scheduleHref(selection: { type: SelectionType; id: string }, date: Date
  * `/worker/schedule`); selecting a DEPARTMENT result renders the Location
  * Schedule roster grid (`LocationScheduleGrid`/`LocationScheduleMonthHeatmap`).
  */
-export default async function AdminSchedulePage({
-  searchParams,
-}: {
-  searchParams: { type?: string; id?: string; date?: string; view?: string };
-}) {
+export default async function AdminSchedulePage(
+  props: {
+    searchParams: Promise<{ type?: string; id?: string; date?: string; view?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const session = await getSession();
   if (!session || session.user.role !== "ADMIN") redirect("/worker/shifts");
   const actor = actorFromSession(session);

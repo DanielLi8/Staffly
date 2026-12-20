@@ -10,11 +10,12 @@ import type { ShiftWithRelations } from "@/types";
 
 export const metadata = { title: "Shifts – Staffly" };
 
-export default async function AdminShiftsPage({
-  searchParams,
-}: {
-  searchParams: { status?: string };
-}) {
+export default async function AdminShiftsPage(
+  props: {
+    searchParams: Promise<{ status?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const session = await getSession();
   if (!session || session.user.role !== "ADMIN") redirect("/worker/shifts");
 

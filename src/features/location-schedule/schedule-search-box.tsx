@@ -51,7 +51,7 @@ function SingleScopeSearch({
   const [highlighted, setHighlighted] = useState(0);
   const [isPending, startTransition] = useTransition();
   const containerRef = useRef<HTMLDivElement>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>();
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
     function onClickOutside(e: MouseEvent) {

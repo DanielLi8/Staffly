@@ -1,4 +1,33 @@
-@tailwind base;
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+
+/* Staffly is light-only: stop Astryx's reset from following the OS dark mode. */
+:where(html:not([data-theme])) {
+  color-scheme: light;
+}
+
+/*
+ * The root <Theme> (src/app/layout.tsx) wraps the whole app in a div that
+ * sets Astryx's inherited text defaults (theme font, 14px, its text colour).
+ * Hand the body's defaults back to the existing, non-Astryx screens; Astryx
+ * components set their own type and colour, so they are unaffected.
+ */
+body > [data-astryx-theme] {
+  color: inherit;
+  font: inherit;
+}
+
+/*
+ * Tailwind v3 coexistence: preflight and our `@layer base` rules go in
+ * Astryx's own lowest layer, `reset`, so Astryx component styles
+ * (astryx-base/astryx-theme) beat them, while our components/utilities stay
+ * unlayered and still beat everything. Not a separate tw-preflight layer:
+ * Next emits the theme CSS before ours, which fixes the layer order first and
+ * would push any new layer to the top.
+ */
+@layer reset {
+  @tailwind base;
+}
 @tailwind components;
 @tailwind utilities;
 
@@ -7,6 +36,41 @@
     --color-primary: 59 36 97;
     --color-accent: 196 18 48;
     --color-background: 248 249 251;
+  }
+
+  /*
+   * Astryx's theme CSS gives bare h1-h6/p/small/code/pre its own type and
+   * colour from the same `reset` layer. Keep Tailwind's inherit-by-default
+   * behaviour for Staffly's own markup (the rules below still win); Astryx
+   * components style themselves from higher layers, so they're unaffected.
+   */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  p,
+  small,
+  code,
+  pre {
+    line-height: inherit;
+    color: inherit;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  p {
+    font-family: inherit;
+  }
+
+  p {
+    font-size: inherit;
+    font-weight: inherit;
   }
 
   * {

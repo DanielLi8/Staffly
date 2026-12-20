@@ -12,12 +12,14 @@ import { bidAcceptance } from "@/lib/shifts/bid-window";
 import { positionMatchesRole } from "@/lib/shifts/role-match";
 import { formatShiftDate, formatShiftRange } from "@/lib/utils";
 
-export async function generateMetadata({ params }: { params: { id: string } }) {
+export async function generateMetadata(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const shift = await db.shift.findUnique({ where: { id: params.id }, select: { title: true } });
   return { title: shift ? `${shift.title} – Staffly` : "Shift – Staffly" };
 }
 
-export default async function WorkerShiftDetailPage({ params }: { params: { id: string } }) {
+export default async function WorkerShiftDetailPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const session = await getSession();
   if (!session) redirect("/login");
 

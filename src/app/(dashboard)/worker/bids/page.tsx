@@ -12,11 +12,12 @@ export const metadata = { title: "Request History – Staffly" };
 
 const PAGE_SIZE = 10;
 
-export default async function WorkerBidsPage({
-  searchParams,
-}: {
-  searchParams: { q?: string; page?: string };
-}) {
+export default async function WorkerBidsPage(
+  props: {
+    searchParams: Promise<{ q?: string; page?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const session = await getSession();
   if (!session) redirect("/login");
 

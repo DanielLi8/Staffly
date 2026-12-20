@@ -28,11 +28,12 @@ function scheduleHref(departmentId: string, date: Date, view: ScheduleView) {
  * worker portal sees every department (see
  * `resolveLocationScheduleDepartmentIds`).
  */
-export default async function WorkerLocationSchedulePage({
-  searchParams,
-}: {
-  searchParams: { dept?: string; date?: string; view?: string };
-}) {
+export default async function WorkerLocationSchedulePage(
+  props: {
+    searchParams: Promise<{ dept?: string; date?: string; view?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const session = await getSession();
   if (!session) redirect("/login");
 

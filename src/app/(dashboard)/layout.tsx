@@ -12,7 +12,7 @@ export default async function DashboardLayout({ children }: DashboardLayoutProps
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const viewMode = resolveViewMode(session.user.role, cookies().get(VIEW_MODE_COOKIE)?.value);
+  const viewMode = resolveViewMode(session.user.role, (await cookies()).get(VIEW_MODE_COOKIE)?.value);
 
   return (
     <DashboardClient userName={session.user.name} role={session.user.role} viewMode={viewMode}>

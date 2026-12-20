@@ -16,7 +16,7 @@ const VIEW_MODE_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 export async function setViewMode(mode: ViewMode): Promise<void> {
   await requireActor("ADMIN");
 
-  cookies().set(VIEW_MODE_COOKIE, mode, {
+  (await cookies()).set(VIEW_MODE_COOKIE, mode, {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
