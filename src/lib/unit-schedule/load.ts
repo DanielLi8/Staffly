@@ -1,0 +1,208 @@
+import type { DayOfWeek, ShiftPattern, StaffingRole } from "@prisma/client";
+import { db } from "@/lib/db";
+import { addDaysToKey, hospitalDate, hospitalInstant } from "@/lib/timezone";
+import { TEMPLATE_PRESETS } from "@/lib/staffing/templates";
+import { monthDayKeys } from "./month";
+
+/**
+ * Everything the unit schedule entry page (`/admin/departments/[id]/schedule`)
+ * renders for one month, as plain serializable data (instants are ISO
+ * strings) for the client grid. ADMIN-only callers; the page checks the role.
+ */
+
+export interface UnitScheduleTemplate {
+  id: string;
+  pattern: ShiftPattern;
+  code: string;
+  label: string;
+  startMinute: number;
+  endMinute: number;
+  sortOrder: number;
+}
+
+export interface UnitScheduleMember {
+  userId: string;
+  name: string;
+  position: string | null;
+  title: string;
+  isTeamLead: boolean;
+  /** False for someone who works a shift here but isn't on the unit's roster (a float). */
+  onRoster: boolean;
+}
+
+export interface UnitScheduleShiftDTO {
+  id: string;
+  startsAt: string;
+  endsAt: string;
+  status: string;
+  roleNeeded: string;
+  assignedWorkerId: string | null;
+  version: number;
+}
+
+export interface UnitScheduleView {
+  department: {
+    id: string;
+    name: string;
+    code: string;
+    iconKey: string;
+    unitLabel: string | null;
+    shiftPattern: ShiftPattern;
+  };
+  month: string;
+  dayKeys: string[];
+  today: string;
+  templates: UnitScheduleTemplate[];
+  weekly: {
+    templateId: string;
+    dayOfWeek: DayOfWeek;
+    role: StaffingRole;
+    count: number;
+  }[];
+  overrides: {
+    templateId: string;
+    date: string;
+    role: StaffingRole;
+    count: number;
+  }[];
+  members: UnitScheduleMember[];
+  shifts: UnitScheduleShiftDTO[];
+}
+
+/**
+ * A department created after the templates migration has no shift
+ * definitions yet; give it the default ones (idempotent) so it can be
+ * scheduled at all.
+ */
+async function ensureTemplates(departmentId: string): Promise<void> {
+  const count = await db.shiftTemplate.count({ where: { departmentId } });
+  if (count > 0) return;
+  await db.shiftTemplate.createMany({
+    data: TEMPLATE_PRESETS.map((p) => ({ departmentId, ...p })),
+    skipDuplicates: true,
+  });
+}
+
+export async function loadUnitSchedule(
+  departmentId: string,
+  month: string,
+  now = new Date()
+): Promise<UnitScheduleView | null> {
+  const department = await db.department.findUnique({
+    where: { id: departmentId },
+    select: {
+      id: true,
+      name: true,
+      code: true,
+      iconKey: true,
+      unitLabel: true,
+      shiftPattern: true,
+    },
+  });
+  if (!department) return null;
+  await ensureTemplates(departmentId);
+
+  const dayKeys = monthDayKeys(month);
+  const from = hospitalInstant(dayKeys[0]);
+  const to = hospitalInstant(addDaysToKey(dayKeys[dayKeys.length - 1], 1));
+
+  const [templates, weekly, overrides, memberships, shifts] = await Promise.all([
+    db.shiftTemplate.findMany({
+      where: { departmentId },
+      orderBy: [{ pattern: "asc" }, { sortOrder: "asc" }],
+      select: {
+        id: true,
+        pattern: true,
+        code: true,
+        label: true,
+        startMinute: true,
+        endMinute: true,
+        sortOrder: true,
+      },
+    }),
+    db.staffingTarget.findMany({
+      where: { template: { departmentId } },
+      select: { templateId: true, dayOfWeek: true, role: true, count: true },
+    }),
+    db.staffingTargetOverride.findMany({
+      where: {
+        template: { departmentId },
+        date: { gte: dayKeys[0], lte: dayKeys[dayKeys.length - 1] },
+      },
+      select: { templateId: true, date: true, role: true, count: true },
+    }),
+    db.departmentMembership.findMany({
+      where: { departmentId },
+      select: {
+        title: true,
+        user: {
+          select: { id: true, name: true, position: true, isTeamLead: true },
+        },
+      },
+    }),
+    db.shift.findMany({
+      where: {
+        departmentId,
+        startsAt: { gte: from, lt: to },
+        status: { not: "CANCELLED" },
+      },
+      select: {
+        id: true,
+        startsAt: true,
+        endsAt: true,
+        status: true,
+        roleNeeded: true,
+        assignedWorkerId: true,
+        version: true,
+      },
+      orderBy: { startsAt: "asc" },
+    }),
+  ]);
+
+  const members: UnitScheduleMember[] = memberships.map((m) => ({
+    userId: m.user.id,
+    name: m.user.name,
+    position: m.user.position,
+    title: m.title,
+    isTeamLead: m.user.isTeamLead,
+    onRoster: true,
+  }));
+  const rostered = new Set(members.map((m) => m.userId));
+  const floatIds = Array.from(
+    new Set(
+      shifts.flatMap((s) => (s.assignedWorkerId && !rostered.has(s.assignedWorkerId) ? [s.assignedWorkerId] : []))
+    )
+  );
+  if (floatIds.length > 0) {
+    const floats = await db.user.findMany({
+      where: { id: { in: floatIds } },
+      select: { id: true, name: true, position: true, isTeamLead: true },
+    });
+    for (const u of floats) {
+      members.push({
+        userId: u.id,
+        name: u.name,
+        position: u.position,
+        title: "Not on this unit's roster",
+        isTeamLead: u.isTeamLead,
+        onRoster: false,
+      });
+    }
+  }
+
+  return {
+    department,
+    month,
+    dayKeys,
+    today: hospitalDate(now),
+    templates,
+    weekly,
+    overrides,
+    members,
+    shifts: shifts.map((s) => ({
+      ...s,
+      startsAt: s.startsAt.toISOString(),
+      endsAt: s.endsAt.toISOString(),
+    })),
+  };
+}

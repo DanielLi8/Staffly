@@ -90,6 +90,7 @@ function settle(result: StaffingResult): StaffingResult {
   if (result.ok) {
     revalidatePath("/admin/departments/[id]/targets", "page");
     revalidatePath("/admin/staffing-targets");
+    revalidatePath("/admin/departments/[id]/schedule", "page");
   }
   return result;
 }
