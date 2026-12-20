@@ -19,7 +19,7 @@ export default async function LoginPage() {
             <span className="text-white text-2xl font-bold">+</span>
           </div>
           <h1 className="font-display text-3xl font-normal text-primary-900">Staffly</h1>
-          <p className="text-2xs font-semibold tracking-[0.2em] text-neutral-500 mt-2 uppercase">
+          <p className="text-sm text-neutral-500 mt-2">
             Secure internal access
           </p>
         </div>
@@ -28,7 +28,7 @@ export default async function LoginPage() {
           <LoginForm />
         </div>
 
-        <div className="mt-8 text-center space-y-3 text-2xs uppercase tracking-wider text-neutral-500">
+        <div className="mt-8 text-center space-y-3 text-xs text-neutral-500">
           <div className="flex flex-wrap justify-center gap-4">
             <span className="cursor-default">Privacy Policy</span>
             <span className="cursor-default">Terms of Service</span>

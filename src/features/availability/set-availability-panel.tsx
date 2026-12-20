@@ -202,7 +202,7 @@ export const SetAvailabilityPanel = forwardRef<
                           : "border-dashed border-neutral-300 bg-white text-neutral-500 line-through decoration-neutral-400"
                       )}
                     >
-                      {showMonth && <span className="text-2xs font-semibold uppercase no-underline">{format(date, "MMM")}</span>}
+                      {showMonth && <span className="text-2xs font-semibold no-underline">{format(date, "MMM")}</span>}
                       {format(date, "d")}
                     </button>
                   );

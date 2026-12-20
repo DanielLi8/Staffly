@@ -232,7 +232,7 @@ export function BidForm({
       )}
 
       <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500 mb-3">Step 1: Duration</p>
+        <p className="text-sm font-semibold text-neutral-800 mb-3">Step 1: Duration</p>
         <fieldset className="space-y-3">
           <legend className="sr-only">Bid duration</legend>
           <label
@@ -282,7 +282,7 @@ export function BidForm({
 
       {durationScope === "PARTIAL" && (
         <div className="space-y-3 rounded-lg border border-neutral-200 bg-neutral-50/50 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Your hours</p>
+          <p className="text-sm font-semibold text-neutral-800">Your hours</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label htmlFor="partial-start" className="text-xs text-neutral-600">
@@ -319,7 +319,7 @@ export function BidForm({
       )}
 
       <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500 mb-2">Step 2: Note (optional)</p>
+        <p className="text-sm font-semibold text-neutral-800 mb-2">Step 2: Note (optional)</p>
         <Label htmlFor="bid-note">Message to staffing coordinator</Label>
         <Textarea
           id="bid-note"

@@ -63,7 +63,7 @@ export function LoginForm() {
       <PortalToggle value={portalRole} onChange={setPortalRole} />
 
       <div>
-        <label htmlFor="email" className="text-2xs font-bold uppercase tracking-wide text-neutral-500">
+        <label htmlFor="email" className="text-sm font-medium text-neutral-700">
           Email address
         </label>
         <div className="relative mt-1.5">
@@ -83,7 +83,7 @@ export function LoginForm() {
 
       <div>
         <div className="flex items-center justify-between">
-          <label htmlFor="password" className="text-2xs font-bold uppercase tracking-wide text-neutral-500">
+          <label htmlFor="password" className="text-sm font-medium text-neutral-700">
             Password
           </label>
         </div>

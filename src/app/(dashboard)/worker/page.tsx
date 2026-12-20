@@ -1,34 +1,23 @@
 import Link from "next/link";
-import { CalendarDays, ListChecks, BarChart3, Building2, ArrowUpRight } from "lucide-react";
 import { db } from "@/lib/db";
 import { getSession, actorFromSession } from "@/lib/auth";
 import { workerAvailableShiftWhere } from "@/lib/authz";
-import { resolveLocationScheduleDepartmentIds } from "@/lib/authz/staff-departments";
 import { positionMatchesRole } from "@/lib/shifts/role-match";
 import { redirect } from "next/navigation";
 import { shiftCardInclude } from "@/lib/shift-include";
 import { addDays, endOfWeek, format, isSameDay, startOfDay, startOfWeek } from "date-fns";
-import { Card, CardContent } from "@/components/ui/card";
 import { Avatar } from "@/components/ui/avatar";
 import { getDepartmentIcon } from "@/lib/department-icons";
-import { formatShiftDate } from "@/lib/utils";
+import { formatCalendarDay, formatShiftRange } from "@/lib/utils";
+import { hospitalMonthDay, hospitalTime, hospitalWeekday } from "@/lib/timezone";
+import { startsIn } from "@/lib/callout/queue";
+import { formatHours } from "@/lib/schedule-rules/describe";
 import { ShiftBlock } from "@/features/schedule/shift-block";
 
 export const metadata = { title: "Staffly Portal – Dashboard" };
 
 const AGENDA_DAYS = 5;
-
-function ExpandLink({ href, label }: { href: string; label: string }) {
-  return (
-    <Link
-      href={href}
-      aria-label={`Open ${label}`}
-      className="absolute top-2 right-2 rounded-lg p-2 text-neutral-500 hover:text-primary-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-    >
-      <ArrowUpRight className="h-4 w-4" aria-hidden />
-    </Link>
-  );
-}
+const WEEKLY_HOURS = 40;
 
 export default async function WorkerDashboardPage() {
   const session = await getSession();
@@ -36,13 +25,13 @@ export default async function WorkerDashboardPage() {
 
   const actor = actorFromSession(session);
   const workerId = session.user.id;
-  const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 });
-  const weekEnd = endOfWeek(new Date(), { weekStartsOn: 1 });
-  const agendaStart = startOfDay(new Date());
+  const now = new Date();
+  const weekStart = startOfWeek(now, { weekStartsOn: 1 });
+  const weekEnd = endOfWeek(now, { weekStartsOn: 1 });
+  const agendaStart = startOfDay(now);
   const agendaEnd = addDays(agendaStart, AGENDA_DAYS);
 
-  const [matchableShifts, scheduledWeek, upcomingAssigned, bidCount, staffDepartmentIds, worker] =
-    await Promise.all([
+  const [matchableShifts, scheduledWeek, upcomingAssigned, nextShift, worker] = await Promise.all([
     db.shift.findMany({
       where: workerAvailableShiftWhere(actor),
       orderBy: { startsAt: "asc" },
@@ -64,8 +53,12 @@ export default async function WorkerDashboardPage() {
       orderBy: { startsAt: "asc" },
       include: { department: { select: { name: true, code: true } } },
     }),
-    db.shiftBid.count({ where: { workerId } }),
-    resolveLocationScheduleDepartmentIds(actor),
+    // The shift in progress, or else the next one to start.
+    db.shift.findFirst({
+      where: { assignedWorkerId: workerId, status: "ASSIGNED", endsAt: { gt: now } },
+      orderBy: { startsAt: "asc" },
+      include: { department: { select: { name: true, code: true } } },
+    }),
     db.user.findUnique({ where: { id: workerId }, select: { position: true } }),
   ]);
 
@@ -76,109 +69,125 @@ export default async function WorkerDashboardPage() {
   const hoursScheduled =
     scheduledWeek.reduce((acc, s) => acc + (s.endsAt.getTime() - s.startsAt.getTime()) / 3_600_000, 0) || 0;
 
-  const departments = staffDepartmentIds.length
-    ? await db.department.findMany({
-        where: { id: { in: staffDepartmentIds } },
-        orderBy: { sortOrder: "asc" },
-        select: { name: true, code: true },
-      })
-    : [];
-
-  const locationSummary =
-    departments.length === 0
-      ? "No department assigned"
-      : departments.length === 1
-        ? `${departments[0].name} (${departments[0].code})`
-        : `${departments.length} departments`;
-
   const agendaDays = Array.from({ length: AGENDA_DAYS }, (_, i) => addDays(agendaStart, i));
 
   const first = session.user.name?.split(" ")[0] ?? "there";
+  const nextInProgress = nextShift ? nextShift.startsAt <= now : false;
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-        <div className="flex items-center gap-3">
-          <Avatar name={session.user.name} size="lg" />
-          <h1 className="page-title text-3xl md:text-4xl">Welcome back, {first}</h1>
-        </div>
-        <Card className="shrink-0 w-full lg:w-56 border-primary-100 shadow-card">
-          <CardContent className="pt-5">
-            <p className="text-2xs font-bold uppercase tracking-wider text-neutral-500">Hours scheduled</p>
-            <p className="text-2xl font-bold text-primary-900 mt-1">
-              {hoursScheduled.toFixed(1)} <span className="text-neutral-500 font-medium">/ 40h</span>
-            </p>
-          </CardContent>
-        </Card>
+      <div className="flex items-center gap-3">
+        <Avatar name={session.user.name} size="lg" />
+        <h1 className="page-title text-3xl md:text-4xl">Welcome back, {first}</h1>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Available Shifts */}
-        <div className="card-base p-5 relative flex flex-col">
-          <ExpandLink href="/worker/shifts" label="Available Shifts" />
-          <Link href="/worker/shifts" className="flex flex-col gap-1">
-            <div className="h-11 w-11 rounded-xl bg-primary-50 text-primary-700 flex items-center justify-center mb-2">
-              <ListChecks className="h-5 w-5" aria-hidden />
+      <section aria-labelledby="next-shift-heading" className="space-y-3">
+        <h2 id="next-shift-heading" className="section-title">
+          {nextInProgress ? "On shift now" : "Next shift"}
+        </h2>
+        {nextShift ? (
+          <Link
+            href="/worker/schedule"
+            className="card-base flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-5 hover:shadow-md transition-shadow"
+          >
+            <div className="min-w-0">
+              <p className="text-xl font-semibold text-primary-900 tabular-nums">
+                {formatCalendarDay(nextShift.startsAt)}
+              </p>
+              <p className="text-base text-neutral-800 tabular-nums">
+                {formatShiftRange(nextShift.startsAt, nextShift.endsAt)}
+              </p>
+              <p className="text-sm text-neutral-500 mt-1">
+                {nextShift.department.name}
+                {nextShift.unit ? `, Unit ${nextShift.unit}` : ""}
+              </p>
             </div>
-            <h2 className="section-title text-base">Available Shifts</h2>
-            <p className="text-sm text-neutral-500">
-              Browse and bid on {openShifts.length} open shift{openShifts.length !== 1 ? "s" : ""} matching your
-              profile.
-            </p>
+            <span className="self-start sm:self-center rounded-full bg-primary-50 border border-primary-200 px-3 py-1 text-sm font-medium text-primary-800 tabular-nums">
+              {nextInProgress ? `Ends ${hospitalTime(nextShift.endsAt)}` : startsIn(nextShift.startsAt, now)}
+            </span>
           </Link>
-          <div className="mt-3 max-h-48 overflow-y-auto pr-1">
-            {openShifts.length === 0 ? (
-              <p className="text-xs text-neutral-500 italic py-2">No open shifts right now.</p>
-            ) : (
-              openShifts.map((shift) => {
-                const Icon = getDepartmentIcon(shift.department.iconKey);
-                return (
-                  <Link
-                    key={shift.id}
-                    href={`/worker/shifts/${shift.id}`}
-                    className="flex items-center gap-3 py-2 border-b border-neutral-100 last:border-0 hover:bg-neutral-50/60 rounded-lg px-1 -mx-1"
-                  >
-                    <div className="w-8 h-8 rounded-lg bg-sky-50 border border-sky-100 flex items-center justify-center text-sky-800 shrink-0">
-                      <Icon className="w-4 h-4" aria-hidden />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-semibold text-neutral-900 truncate">{shift.department.name}</p>
-                      <p className="text-2xs text-neutral-500 truncate">{shift.roleNeeded}</p>
-                    </div>
-                    <p className="text-2xs text-neutral-500 shrink-0 text-right">
-                      {formatShiftDate(shift.startsAt)}
-                    </p>
-                  </Link>
-                );
-              })
-            )}
+        ) : (
+          <div className="card-base p-5 text-sm text-neutral-500">
+            No upcoming shifts. Pick one up from the open shifts below.
           </div>
-        </div>
+        )}
+      </section>
 
-        {/* My Schedule */}
-        <div className="card-base p-5 relative flex flex-col">
-          <ExpandLink href="/worker/schedule" label="My Schedule" />
-          <Link href="/worker/schedule" className="flex flex-col gap-1">
-            <div className="h-11 w-11 rounded-xl bg-primary-50 text-primary-700 flex items-center justify-center mb-2">
-              <CalendarDays className="h-5 w-5" aria-hidden />
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-6">
+        <section aria-labelledby="open-shifts-heading" className="space-y-3 min-w-0">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 id="open-shifts-heading" className="section-title">
+              Open shifts for you ({openShifts.length})
+            </h2>
+            <Link href="/worker/shifts" className="text-sm font-medium text-primary-700 hover:underline shrink-0">
+              All open shifts
+            </Link>
+          </div>
+          {openShifts.length === 0 ? (
+            <div className="card-base p-5 text-sm text-neutral-500">
+              No open shifts match your role right now. New callouts appear here and by text.
             </div>
-            <h2 className="section-title text-base">My Schedule</h2>
-            <p className="text-sm text-neutral-500">{hoursScheduled.toFixed(1)}h scheduled this week.</p>
-          </Link>
-          <div className="mt-3 space-y-1">
+          ) : (
+            <ul className="card-base divide-y divide-neutral-100 overflow-hidden">
+              {openShifts.map((shift) => {
+                const Icon = getDepartmentIcon(shift.department.iconKey);
+                const hasBid = shift.bids.some((b) => b.workerId === workerId && b.status === "PENDING");
+                return (
+                  <li key={shift.id}>
+                    <Link
+                      href={`/worker/shifts/${shift.id}`}
+                      className="flex items-center gap-3 px-4 py-3 hover:bg-neutral-50/60 transition-colors"
+                    >
+                      <div className="w-9 h-9 rounded-lg bg-primary-50 flex items-center justify-center shrink-0">
+                        <Icon className="w-4 h-4 text-primary-700" aria-hidden />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-neutral-900">{shift.department.name}</p>
+                        <p className="text-xs text-neutral-500">{shift.roleNeeded}</p>
+                        <p className="text-xs text-neutral-500 tabular-nums">
+                          {hospitalWeekday(shift.startsAt)}, {hospitalMonthDay(shift.startsAt)},{" "}
+                          <span className="whitespace-nowrap">{formatShiftRange(shift.startsAt, shift.endsAt)}</span>
+                        </p>
+                      </div>
+                      {hasBid ? (
+                        <span className="shrink-0 rounded-full bg-neutral-100 border border-neutral-200 px-2.5 py-0.5 text-xs font-medium text-neutral-700">
+                          Bid placed
+                        </span>
+                      ) : (
+                        <span className="shrink-0 inline-flex items-center h-9 px-4 rounded-md bg-primary-700 text-sm font-semibold text-white">
+                          Bid
+                        </span>
+                      )}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        <section aria-labelledby="week-heading" className="space-y-3 min-w-0">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 id="week-heading" className="section-title">
+              Coming up
+            </h2>
+            <p className="text-sm text-neutral-500 tabular-nums">
+              This week:{" "}
+              <span className="font-semibold text-neutral-900">{formatHours(hoursScheduled)}h</span> of {WEEKLY_HOURS}h
+            </p>
+          </div>
+          <Link href="/worker/schedule" className="card-base block px-4 py-1 hover:shadow-md transition-shadow">
             {agendaDays.map((day) => {
               const dayShifts = upcomingAssigned.filter((s) => isSameDay(s.startsAt, day));
               return (
-                <div key={day.toISOString()} className="flex items-start gap-3 py-1.5 border-b border-neutral-100 last:border-0">
-                  <div className="w-14 shrink-0 text-center whitespace-nowrap">
-                    <p className="text-2xs font-bold uppercase tracking-wide text-neutral-500">
-                      {format(day, "EEE")}
-                    </p>
-                    <p className="text-xs font-semibold text-neutral-700">{format(day, "MMM d")}</p>
+                <div key={day.toISOString()} className="flex items-start gap-3 py-2.5 border-b border-neutral-100 last:border-0">
+                  <div className="w-14 shrink-0 whitespace-nowrap">
+                    <p className="text-xs font-medium text-neutral-500">{format(day, "EEE")}</p>
+                    <p className="text-sm font-semibold text-neutral-800">{format(day, "MMM d")}</p>
                   </div>
                   <div className="flex-1 min-w-0 space-y-1">
                     {dayShifts.length === 0 ? (
-                      <p className="text-xs text-neutral-500 italic pt-1">Nothing scheduled</p>
+                      <p className="text-sm text-neutral-500 pt-2">Nothing scheduled</p>
                     ) : (
                       dayShifts.map((shift) => <ShiftBlock key={shift.id} shift={shift} compact />)
                     )}
@@ -186,34 +195,8 @@ export default async function WorkerDashboardPage() {
                 </div>
               );
             })}
-          </div>
-        </div>
-
-        {/* Shift Bids */}
-        <div className="card-base p-5 relative flex flex-col">
-          <ExpandLink href="/worker/bids" label="Shift Bids" />
-          <Link href="/worker/bids" className="flex flex-col gap-1">
-            <div className="h-11 w-11 rounded-xl bg-primary-50 text-primary-700 flex items-center justify-center mb-2">
-              <BarChart3 className="h-5 w-5" aria-hidden />
-            </div>
-            <h2 className="section-title text-base">Shift Bids</h2>
-            <p className="text-sm text-neutral-500">
-              {bidCount} request{bidCount !== 1 ? "s" : ""} in your history.
-            </p>
           </Link>
-        </div>
-
-        {/* Location Schedule */}
-        <div className="card-base p-5 relative flex flex-col">
-          <ExpandLink href="/worker/location" label="Location Schedule" />
-          <Link href="/worker/location" className="flex flex-col gap-1">
-            <div className="h-11 w-11 rounded-xl bg-primary-50 text-primary-700 flex items-center justify-center mb-2">
-              <Building2 className="h-5 w-5" aria-hidden />
-            </div>
-            <h2 className="section-title text-base">Location Schedule</h2>
-            <p className="text-sm text-neutral-500">{locationSummary}</p>
-          </Link>
-        </div>
+        </section>
       </div>
     </div>
   );

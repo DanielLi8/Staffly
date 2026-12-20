@@ -45,7 +45,7 @@ export function LocationScheduleGrid({
         className="grid"
         style={{ gridTemplateColumns: `var(--staff-col) repeat(${days.length}, minmax(var(--day-col), 1fr))` }}
       >
-        <div className="sticky left-0 z-10 bg-neutral-50 border-b border-r border-neutral-200 px-3 py-2 text-xs font-bold text-neutral-500 uppercase">
+        <div className="sticky left-0 z-10 bg-neutral-50 border-b border-r border-neutral-200 px-3 py-2 text-xs font-medium text-neutral-500">
           Staff
         </div>
         {days.map((d) => (
@@ -53,7 +53,7 @@ export function LocationScheduleGrid({
             key={d.toISOString()}
             className="border-b border-neutral-200 bg-neutral-50/80 px-2 py-2 text-center"
           >
-            <p className="text-2xs font-bold text-neutral-500 uppercase">{format(d, "EEE")}</p>
+            <p className="text-xs font-medium text-neutral-500">{format(d, "EEE")}</p>
             <p className="text-sm font-semibold text-neutral-900 tabular-nums">{format(d, "MMM d")}</p>
           </div>
         ))}
@@ -125,7 +125,7 @@ export function LocationScheduleMonthHeatmap({
         className="grid min-w-max"
         style={{ gridTemplateColumns: `var(--staff-col) repeat(${days.length}, 32px)` }}
       >
-        <div className="sticky left-0 z-10 bg-neutral-50 border-b border-r border-neutral-200 px-3 py-2 text-xs font-bold text-neutral-500 uppercase">
+        <div className="sticky left-0 z-10 bg-neutral-50 border-b border-r border-neutral-200 px-3 py-2 text-xs font-medium text-neutral-500">
           Staff
         </div>
         {days.map((d) => (

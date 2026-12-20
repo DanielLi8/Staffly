@@ -93,13 +93,10 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
           </div>
         </div>
 
-        {/* Live fill dashboard - full width: it is the scheduler's primary surface
-            while a callout is running, and its outreach table needs the room. */}
-        <FillDashboardPanel data={dashboard} />
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left: Shift details */}
-          <div className="lg:col-span-2 space-y-6">
+        {/* Workbench: the callout and its bidders on the left, where the award
+            happens; the shift's facts stay in view on the right (first on phones). */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          <div className="lg:col-span-2 space-y-6 min-w-0">
             {/* Assigned worker (if any) */}
             {shift.assignedWorker && (
               <Card className="border-green-200 bg-green-50">
@@ -115,6 +112,8 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
                 </CardContent>
               </Card>
             )}
+
+            <FillDashboardPanel data={dashboard} />
 
             {/* Bidder list */}
             <Card>
@@ -133,7 +132,7 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
             {/* Activity log */}
             <Card>
               <CardHeader>
-                <CardTitle>Activity Log</CardTitle>
+                <CardTitle>Activity log</CardTitle>
               </CardHeader>
               <CardContent>
                 {shift.activities.length === 0 ? (
@@ -160,11 +159,10 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
             </Card>
           </div>
 
-          {/* Right: Shift info sidebar */}
-          <div className="space-y-4">
+          <aside className="order-first lg:order-none lg:sticky lg:top-24 space-y-4 min-w-0">
             <Card>
               <CardHeader>
-                <CardTitle>Shift Details</CardTitle>
+                <CardTitle>Shift details</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
                 <InfoRow icon={CalendarClock} label="Date">
@@ -191,7 +189,7 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
                 )}
               </CardContent>
             </Card>
-          </div>
+          </aside>
         </div>
       </div>
     </LiveRefresh>
@@ -211,7 +209,7 @@ function InfoRow({
     <div className="flex items-start gap-2.5">
       <Icon className="w-4 h-4 text-neutral-400 mt-0.5 flex-shrink-0" aria-hidden="true" />
       <div>
-        <p className="text-xs text-neutral-500 font-medium uppercase tracking-wide">{label}</p>
+        <p className="text-xs text-neutral-500">{label}</p>
         <div className="text-neutral-800">{children}</div>
       </div>
     </div>

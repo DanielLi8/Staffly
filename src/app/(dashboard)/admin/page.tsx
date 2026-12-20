@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { ChevronRight, Plus } from "lucide-react";
-import { ShiftCard } from "@/features/shifts/shift-card";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
@@ -8,7 +7,24 @@ import { Avatar } from "@/components/ui/avatar";
 import { formatCalendarDay, formatShiftRange } from "@/lib/utils";
 import { getDepartmentIcon } from "@/lib/department-icons";
 import { shiftCardInclude } from "@/lib/shift-include";
+import { hospitalMonthDay, hospitalTime, hospitalWeekday } from "@/lib/timezone";
+import { cascadeSummary, startsIn, type CascadeState } from "@/lib/callout/queue";
+import { cn } from "@/lib/utils";
 import type { ShiftWithRelations } from "@/types";
+
+const OPEN_QUEUE_LIMIT = 20;
+
+// Outreach state only; a stopped or exhausted callout keeps taking bids, so none
+// of these is an alarm (DESIGN.md "The One Alarm Rule").
+const CASCADE_STYLE: Record<CascadeState, string> = {
+  none: "bg-neutral-100 text-neutral-700 border-neutral-200",
+  scheduled: "bg-primary-50 text-primary-800 border-primary-200",
+  running: "bg-primary-50 text-primary-800 border-primary-200",
+  held: "bg-amber-50 text-amber-800 border-amber-200",
+  stopped: "bg-neutral-100 text-neutral-700 border-neutral-200",
+  exhausted: "bg-neutral-100 text-neutral-700 border-neutral-200",
+  filled: "bg-emerald-50 text-emerald-800 border-emerald-200",
+};
 
 export const metadata = { title: "Staffing Overview – Staffly" };
 
@@ -20,8 +36,12 @@ export default async function AdminDashboardPage() {
     db.shift.findMany({
       where: { status: "OPEN" },
       orderBy: { startsAt: "asc" },
-      take: 8,
-      include: shiftCardInclude,
+      take: OPEN_QUEUE_LIMIT,
+      include: {
+        department: { select: { name: true, iconKey: true } },
+        campaign: true,
+        _count: { select: { bids: { where: { status: "PENDING" } } } },
+      },
     }),
     db.shift.findMany({
       where: { status: "ASSIGNED" },
@@ -30,6 +50,8 @@ export default async function AdminDashboardPage() {
       include: shiftCardInclude,
     }),
   ]);
+
+  const now = new Date();
 
   return (
     <div className="space-y-10">
@@ -46,26 +68,38 @@ export default async function AdminDashboardPage() {
 
       <section>
         <div className="flex items-center justify-between mb-4">
-          <h2 className="section-title">Open Shifts</h2>
+          <h2 className="section-title">Open shifts, soonest first</h2>
+          <Link href="/admin/shifts" className="text-sm font-medium text-primary-700 hover:underline">
+            All shifts
+          </Link>
         </div>
         {openShifts.length === 0 ? (
           <div className="card-base p-12 text-center text-neutral-500 text-sm">
             No open shifts. Create one to notify staff.
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {openShifts.map((shift) => (
-              <ShiftCard key={shift.id} shift={shift as ShiftWithRelations} href={`/admin/shifts/${shift.id}`} showBidCount />
-            ))}
+          <div className="card-base overflow-hidden">
+            <div className="hidden md:grid grid-cols-[minmax(0,1.7fr)_minmax(0,0.8fr)_minmax(0,1.3fr)_5rem_1rem] gap-4 px-4 py-2.5 border-b border-neutral-200 bg-neutral-50/80 text-xs font-medium text-neutral-500">
+              <span>Shift</span>
+              <span>Starts</span>
+              <span>Callout</span>
+              <span className="text-right">Bids</span>
+              <span />
+            </div>
+            <ul className="divide-y divide-neutral-100">
+              {openShifts.map((shift) => (
+                <OpenShiftRow key={shift.id} shift={shift} now={now} />
+              ))}
+            </ul>
           </div>
         )}
       </section>
 
       <section>
         <div className="flex items-center justify-between mb-4">
-          <h2 className="section-title">Recently Assigned</h2>
+          <h2 className="section-title">Recently assigned</h2>
           <Link href="/admin/shifts?status=ASSIGNED" className="text-sm font-medium text-primary-700 hover:underline">
-            View History
+            View history
           </Link>
         </div>
         {assignedShifts.length === 0 ? (
@@ -84,6 +118,84 @@ export default async function AdminDashboardPage() {
   );
 }
 
+/** "Sun, Dec 20" on phones, "Sunday, December 20" from sm up. */
+function ShortDay({ date }: { date: Date }) {
+  return (
+    <>
+      <span className="sm:hidden">
+        {hospitalWeekday(date)}, {hospitalMonthDay(date)}
+      </span>
+      <span className="hidden sm:inline">{formatCalendarDay(date)}</span>
+    </>
+  );
+}
+
+type OpenShift = {
+  id: string;
+  roleNeeded: string;
+  startsAt: Date;
+  endsAt: Date;
+  department: { name: string; iconKey: string };
+  campaign: Parameters<typeof cascadeSummary>[0];
+  _count: { bids: number };
+};
+
+function OpenShiftRow({ shift, now }: { shift: OpenShift; now: Date }) {
+  const Icon = getDepartmentIcon(shift.department.iconKey);
+  const cascade = cascadeSummary(shift.campaign, now);
+  const bids = shift._count.bids;
+  return (
+    <li>
+      <Link
+        href={`/admin/shifts/${shift.id}`}
+        className="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1.7fr)_minmax(0,0.8fr)_minmax(0,1.3fr)_5rem_1rem] items-center gap-x-4 gap-y-2 px-4 py-3 hover:bg-neutral-50/60 transition-colors"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-lg bg-primary-50 flex items-center justify-center shrink-0">
+            <Icon className="w-4 h-4 text-primary-700" aria-hidden />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-neutral-900 sm:truncate">
+              {shift.department.name}{" "}
+              <span className="block sm:inline sm:ml-1.5 font-normal text-neutral-500">{shift.roleNeeded}</span>
+            </p>
+            <p className="text-xs text-neutral-500 tabular-nums">
+              <ShortDay date={shift.startsAt} />,{" "}
+              <span className="whitespace-nowrap">{formatShiftRange(shift.startsAt, shift.endsAt)}</span>
+              <span className="md:hidden">, {startsIn(shift.startsAt, now)}</span>
+            </p>
+          </div>
+        </div>
+        <p className="hidden md:block text-sm text-neutral-700 tabular-nums">{startsIn(shift.startsAt, now)}</p>
+        <div className="col-span-2 md:col-span-1 flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 pl-12 md:pl-0">
+          <span className={cn("inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium", CASCADE_STYLE[cascade.state])}>
+            {cascade.label}
+          </span>
+          {cascade.until && (
+            <span className="text-xs text-neutral-500 tabular-nums">
+              {cascade.state === "scheduled"
+                ? "sends"
+                : cascade.until > now
+                  ? "window ends"
+                  : "window ended"}{" "}
+              {hospitalTime(cascade.until)}
+            </span>
+          )}
+        </div>
+        <p
+          className={cn(
+            "row-start-1 col-start-2 md:row-start-auto md:col-start-auto text-sm text-right tabular-nums",
+            bids > 0 ? "font-semibold text-primary-800" : "text-neutral-500"
+          )}
+        >
+          {bids} bid{bids !== 1 ? "s" : ""}
+        </p>
+        <ChevronRight className="hidden md:block w-4 h-4 text-neutral-400" aria-hidden />
+      </Link>
+    </li>
+  );
+}
+
 function AssignedRow({ shift }: { shift: ShiftWithRelations }) {
   const Icon = getDepartmentIcon(shift.department.iconKey);
   return (
@@ -96,11 +208,13 @@ function AssignedRow({ shift }: { shift: ShiftWithRelations }) {
           <Icon className="w-4 h-4 text-primary-700" aria-hidden />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-neutral-900 truncate">
-            {shift.department.name} <span className="ml-1.5 font-normal text-neutral-500">{shift.roleNeeded}</span>
+          <p className="text-sm font-semibold text-neutral-900 sm:truncate">
+            {shift.department.name}{" "}
+              <span className="block sm:inline sm:ml-1.5 font-normal text-neutral-500">{shift.roleNeeded}</span>
           </p>
           <p className="text-xs text-neutral-500 tabular-nums">
-            {formatCalendarDay(shift.startsAt)}, {formatShiftRange(shift.startsAt, shift.endsAt)}
+            <ShortDay date={shift.startsAt} />,{" "}
+              <span className="whitespace-nowrap">{formatShiftRange(shift.startsAt, shift.endsAt)}</span>
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
