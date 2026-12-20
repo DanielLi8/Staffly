@@ -3,7 +3,6 @@
  * kept by DESIGN.md: 67 (uppercase micro-labels, its Label style) · 19 for time ranges (an en dash is the range mark)
  * structural: printed, not rebuilt: 4 (cards inside the callout and bidder cards), missing loading and error states
  * built: the project · redesign: polish · v2.0.0 */
-/* Hallmark · waive 64 · demo passwords in the dev-only login box are literal strings to type, so mono marks them as such */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

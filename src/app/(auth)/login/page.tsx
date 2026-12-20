@@ -40,12 +40,12 @@ export default async function LoginPage() {
           <div className="mt-8 p-4 rounded-xl bg-primary-50/80 border border-primary-100 text-xs text-neutral-600">
             <p className="font-semibold text-primary-800 mb-2">Demo accounts</p>
             <p>
-              Admin: <span className="font-mono">admin@staffly.com</span> /{" "}
-              <span className="font-mono">admin123</span>
+              Admin: <span className="font-medium text-neutral-800">admin@staffly.com</span> /{" "}
+              <span className="font-medium text-neutral-800">admin123</span>
             </p>
             <p className="mt-1">
-              Staff: <span className="font-mono">worker1@staffly.com</span> /{" "}
-              <span className="font-mono">worker123</span>
+              Staff: <span className="font-medium text-neutral-800">worker1@staffly.com</span> /{" "}
+              <span className="font-medium text-neutral-800">worker123</span>
             </p>
             <p className="mt-2 text-neutral-600">Select the matching portal tab before signing in.</p>
           </div>
