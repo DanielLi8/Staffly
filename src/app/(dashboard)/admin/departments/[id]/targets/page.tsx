@@ -24,7 +24,7 @@ export default async function DepartmentTargetsPage({ params }: { params: { id: 
   const Icon = getDepartmentIcon(department.iconKey);
   const subtitle = [department.code, department.unitLabel && `Unit ${department.unitLabel}`, department.location]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -42,7 +42,7 @@ export default async function DepartmentTargetsPage({ params }: { params: { id: 
           </div>
           <div className="min-w-0">
             <h1 className="page-title">{department.name} staffing</h1>
-            <p className="text-xs uppercase tracking-wide text-neutral-500">{subtitle}</p>
+            <p className="text-xs text-neutral-500">{subtitle}</p>
           </div>
         </div>
       </div>

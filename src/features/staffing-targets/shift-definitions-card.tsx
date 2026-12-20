@@ -55,7 +55,7 @@ export function ShiftDefinitionsCard({
       </div>
       <div className="space-y-4 px-4 py-4 sm:px-5">
         <fieldset>
-          <legend className="mb-2 text-2xs font-bold uppercase tracking-wide text-neutral-600">Shift length</legend>
+          <legend className="mb-2 text-sm font-semibold text-neutral-700">Shift length</legend>
           <div className="grid gap-2 sm:grid-cols-2">
             {SHIFT_PATTERNS.map((p) => {
               const checked = p === pattern;

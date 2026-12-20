@@ -166,12 +166,12 @@ export function WeeklyTargetsCard({
         <table className={cn("w-full border-separate border-spacing-0 text-sm", layout === "grouped" && "sm:max-w-lg")}>
           <thead>
             <tr>
-              <th scope="col" className="sticky left-0 z-10 bg-white px-2 py-2 text-left text-2xs font-bold uppercase tracking-wide text-neutral-500">
+              <th scope="col" className="sticky left-0 z-10 bg-white px-2 py-2 text-left">
                 <span className="sr-only">Shift and role</span>
               </th>
               {columns.map((c) => (
                 <th key={c.id} scope="col" className="px-1 py-2 text-center">
-                  <span className="block text-2xs font-bold uppercase tracking-wide text-neutral-600">{c.label}</span>
+                  <span className="block text-xs font-semibold text-neutral-700">{c.label}</span>
                   {c.sub && <span className="block text-xs font-normal text-neutral-500">{c.sub}</span>}
                 </th>
               ))}
@@ -189,7 +189,7 @@ export function WeeklyTargetsCard({
                     <span className="sticky left-2">
                       <span className="font-semibold text-neutral-900">{t.label}</span>{" "}
                       <span className="tabular-nums text-neutral-500">
-                        {formatTemplateRange(t)} ·{" "}
+                        {formatTemplateRange(t)},{" "}
                         {formatDurationHours(templateDurationMinutes(t.startMinute, t.endMinute))}
                       </span>
                     </span>

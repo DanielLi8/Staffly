@@ -206,7 +206,7 @@ export function DateOverridesCard({
       </div>
 
       <div className="border-t border-neutral-100 px-4 py-4 sm:px-5">
-        <h3 className="mb-2 text-2xs font-bold uppercase tracking-wide text-neutral-600">Upcoming overrides</h3>
+        <h3 className="mb-2 text-sm font-semibold text-neutral-700">Upcoming overrides</h3>
         {shown.length === 0 ? (
           <p className="text-sm text-neutral-500">No upcoming overrides. Every date uses the weekly numbers.</p>
         ) : (

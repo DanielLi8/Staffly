@@ -69,11 +69,11 @@ export default async function StaffingTargetsIndexPage() {
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold text-neutral-900">{d.name}</p>
                   <p className="text-xs text-neutral-500">
-                    {d.code} · {d.shiftPattern === "TWELVE_HOUR" ? "12-hour shifts" : "8-hour shifts"}
+                    {d.code}, {d.shiftPattern === "TWELVE_HOUR" ? "12-hour shifts" : "8-hour shifts"}
                   </p>
                   <p className="mt-2 text-sm text-neutral-700">
                     {hasTargets
-                      ? `Weekday staff: ${perShift.map((s) => `${s.label} ${s.total ?? "varies"}`).join(" · ")}`
+                      ? `Weekday staff: ${perShift.map((s) => `${s.label} ${s.total ?? "varies"}`).join(", ")}`
                       : "No targets set yet"}
                   </p>
                 </div>
