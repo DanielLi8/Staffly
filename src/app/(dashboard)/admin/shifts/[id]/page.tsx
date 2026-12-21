@@ -9,7 +9,7 @@ import { FillDashboardPanel } from "@/features/callout/fill-dashboard";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { loadFillDashboard } from "@/lib/callout/dashboard";
-import { formatShiftDate, formatDate } from "@/lib/utils";
+import { formatShiftDate, formatDateTime } from "@/lib/utils";
 import { CancelShiftButton } from "./cancel-shift-button";
 import { EditShiftTimeForm } from "./edit-shift-time-form";
 import { canCancelShift } from "@/lib/shift-status";
@@ -149,7 +149,7 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
                           <p className="text-xs text-neutral-500">{activity.details}</p>
                         )}
                         <p className="text-xs text-neutral-500 mt-0.5">
-                          {activity.actor.name} · {formatDate(activity.createdAt)}
+                          {activity.actor.name} · {formatDateTime(activity.createdAt)}
                         </p>
                       </li>
                     ))}
