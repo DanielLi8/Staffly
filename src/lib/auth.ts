@@ -105,8 +105,25 @@ export const authOptions: NextAuthOptions = {
   secret: process.env.NEXTAUTH_SECRET,
 };
 
+/**
+ * Whether the account behind a session may still use the app. Sessions are
+ * stateless JWTs that live for days, so deactivating someone would otherwise
+ * leave them signed in until theirs expired. One primary-key read.
+ */
+async function accountIsActive(userId: string): Promise<boolean> {
+  const user = await db.user.findUnique({ where: { id: userId }, select: { deactivatedAt: true } });
+  return user !== null && user.deactivatedAt === null;
+}
+
+/**
+ * The signed-in session, or null. A session whose account has since been
+ * deactivated (or deleted) counts as signed out everywhere: pages redirect to
+ * /login and server actions refuse it, on their very next request.
+ */
 export async function getSession(): Promise<Session | null> {
-  return getServerSession(authOptions);
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) return session;
+  return (await accountIsActive(session.user.id)) ? session : null;
 }
 
 export async function requireAuth(role?: Role): Promise<Session> {

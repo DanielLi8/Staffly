@@ -143,8 +143,11 @@ function campaignMatches(
     currentTier?: number;
     tier1DispatchAt?: { not: null };
     pastStartReminderAt?: null;
-  }
+    shift?: { status: ShiftStatus };
+  },
+  shiftStatus?: ShiftStatus
 ): boolean {
+  if (where.shift !== undefined && shiftStatus !== where.shift.status) return false;
   if (where.shiftId !== undefined && campaign.shiftId !== where.shiftId) return false;
   if (where.status !== undefined) {
     const allowed = typeof where.status === "string" ? [where.status] : where.status.in;
@@ -184,6 +187,11 @@ export function createFakeDb(state: FakeState) {
     /** Only the shift share-lock `submitBid` takes; any other raw query is unsupported. */
     async $queryRaw(strings: TemplateStringsArray, ...values: unknown[]) {
       const sql = strings.join("?");
+      // lockActiveAccount (src/lib/staff/active-account.ts).
+      if (/FROM "User" WHERE "id" = \? AND "deactivatedAt" IS NULL FOR SHARE/.test(sql)) {
+        const u = state.staff.find((x) => x.id === values[0]);
+        return u && !u.deactivatedAt ? [{ id: u.id }] : [];
+      }
       if (!/FROM "Shift" WHERE "id" = \? FOR SHARE/.test(sql)) {
         throw new Error(`fake-db: unsupported raw query: ${sql}`);
       }
@@ -284,7 +292,7 @@ export function createFakeDb(state: FakeState) {
         where: Parameters<typeof campaignMatches>[1];
         data: Partial<FakeCampaign>;
       }) {
-        if (!state.campaign || !campaignMatches(state.campaign, where)) return { count: 0 };
+        if (!state.campaign || !campaignMatches(state.campaign, where, state.shift.status)) return { count: 0 };
         state.campaign = { ...state.campaign, ...data };
         return { count: 1 };
       },

@@ -12,6 +12,8 @@ const dbMock = vi.hoisted(() => ({
   // and its campaign re-read to confirm they are still live, then the send
   // recorded (update).
   shift: { findUnique: vi.fn().mockResolvedValue({ status: "OPEN", campaign: { status: "RUNNING" } }) },
+  // The claim re-checks the recipient is still active (not deactivated).
+  user: { findUnique: vi.fn().mockResolvedValue({ deactivatedAt: null }) },
   outreachAttempt: {
     createMany: vi.fn().mockResolvedValue({ count: 1 }),
     findUniqueOrThrow: vi.fn(async ({ where }: { where: { shiftId_tier_userId_channel: { channel: string } } }) => ({

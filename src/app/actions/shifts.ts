@@ -13,6 +13,7 @@ import { validateShiftTimes, SHIFT_TIME_MESSAGES, type ShiftFieldErrors } from "
 import { formatShiftRange } from "@/lib/utils";
 import { ROLE_NEEDED_OPTIONS } from "@/lib/staff/positions";
 import { guardedTransaction, Rollback } from "@/lib/db-guard";
+import { lockActiveAccount } from "@/lib/staff/active-account";
 import { describeShiftConflict } from "@/lib/shifts/conflict";
 import { canCancelShift } from "@/lib/shift-status";
 
@@ -159,8 +160,13 @@ export type AssignWorkerResult = { ok: true } | { ok: false; error: string };
 export async function assignWorker(shiftId: string, workerId: string): Promise<AssignWorkerResult> {
   const session = await requireAuth("ADMIN");
 
-  const outcome = await guardedTransaction<Shift & { bids: { workerId: string }[] }, "SHIFT" | "BID">(
+  const outcome = await guardedTransaction<Shift & { bids: { workerId: string }[] }, "SHIFT" | "BID" | "DEACTIVATED">(
     async (tx) => {
+      // Locked before the shift (see lockActiveAccount): an award racing the
+      // worker's deactivation either lands first, and deactivation then
+      // reopens the shift, or finds them deactivated here.
+      if (!(await lockActiveAccount(tx, workerId))) throw new Rollback("DEACTIVATED");
+
       const won = await tx.shift.updateMany({
         where: { id: shiftId, status: "OPEN" },
         data: { status: "ASSIGNED", assignedWorkerId: workerId, version: { increment: 1 } },
@@ -197,6 +203,10 @@ export async function assignWorker(shiftId: string, workerId: string): Promise<A
   );
 
   if (!outcome.ok) {
+    if (outcome.result === "DEACTIVATED") {
+      const worker = await db.user.findUnique({ where: { id: workerId }, select: { name: true } });
+      return { ok: false, error: `${worker?.name ?? "This worker"} was just deactivated, so they can't be awarded this shift.` };
+    }
     if (outcome.result === "BID") {
       const worker = await db.user.findUnique({ where: { id: workerId }, select: { name: true } });
       return { ok: false, error: `${worker?.name ?? "This worker"} just withdrew their bid, so they can't be awarded this shift.` };

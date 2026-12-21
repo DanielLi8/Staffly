@@ -81,6 +81,8 @@ export interface DispatchOptions {
  *    (one already claimed and in flight at that instant still goes).
  *
  * Untiered outreach (tier 0, outside a campaign) only needs the shift open.
+ * Either way the recipient must still be active: a tier loaded before their
+ * deactivation committed doesn't text them after it.
  */
 async function claimAttempt(shiftId: string, tier: number, userId: string, channel: Channel): Promise<string | null> {
   // skipDuplicates = ON CONFLICT DO NOTHING: a lost claim is a count of 0, not
@@ -96,12 +98,16 @@ async function claimAttempt(shiftId: string, tier: number, userId: string, chann
     select: { id: true },
   });
 
-  const live = await db.shift.findUnique({
-    where: { id: shiftId },
-    select: { status: true, campaign: { select: { status: true } } },
-  });
+  const [live, recipient] = await Promise.all([
+    db.shift.findUnique({
+      where: { id: shiftId },
+      select: { status: true, campaign: { select: { status: true } } },
+    }),
+    db.user.findUnique({ where: { id: userId }, select: { deactivatedAt: true } }),
+  ]);
   const campaignLive = tier === NO_TIER || (live?.campaign != null && !isCampaignTerminal(live.campaign.status));
-  if (live?.status === "OPEN" && campaignLive) return attemptId;
+  const recipientActive = recipient != null && recipient.deactivatedAt === null;
+  if (live?.status === "OPEN" && campaignLive && recipientActive) return attemptId;
 
   await db.outreachAttempt.delete({ where: { id: attemptId } });
   return null;

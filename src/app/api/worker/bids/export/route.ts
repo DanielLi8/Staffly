@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
 import { hospitalDate, hospitalTime } from "@/lib/timezone";
-import { authOptions } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getBidUiStatus } from "@/lib/bid-display";
 import { csvCell } from "@/lib/csv";
 
 export async function GET() {
-  const session = await getServerSession(authOptions);
+  // getSession, not getServerSession: it also refuses a deactivated account.
+  const session = await getSession();
   if (!session?.user?.id || session.user.role !== "STAFF") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

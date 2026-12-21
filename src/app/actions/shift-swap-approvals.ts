@@ -12,6 +12,7 @@ import { revalidatePath } from "next/cache";
 import type { ShiftSwapStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { guardedTransaction, Rollback } from "@/lib/db-guard";
+import { lockActiveAccount } from "@/lib/staff/active-account";
 import { requireActor } from "@/lib/auth";
 import { hospitalDateTime } from "@/lib/timezone";
 import { notifyPartiesOfShiftSwapDecision } from "@/lib/notifications";
@@ -177,7 +178,15 @@ export async function approveShiftSwapRequest(requestId: string): Promise<SwapAp
       : []),
   ].sort((a, b) => (a.shiftId < b.shiftId ? -1 : 1));
 
-  const outcome = await guardedTransaction<void, ApprovalRollback>(async (tx) => {
+  const outcome = await guardedTransaction<void, ApprovalRollback | "DEACTIVATED">(async (tx) => {
+    // Both people must still be active, checked under a lock taken before any
+    // shift row (see lockActiveAccount): a swap can't hand a shift to someone
+    // being deactivated at this moment, and deactivating a giver can't race
+    // this approval into a deadlock.
+    for (const userId of [request.requesterId, request.targetUserId].sort()) {
+      if (!(await lockActiveAccount(tx, userId))) throw new Rollback("DEACTIVATED");
+    }
+
     const decided = await tx.shiftSwapRequest.updateMany({
       where: { id: requestId, status: "PENDING_APPROVAL" },
       data: { status: "APPROVED", approvedById: actor.id, approvedAt: now },
@@ -196,6 +205,13 @@ export async function approveShiftSwapRequest(requestId: string): Promise<SwapAp
     }
   });
   if (!outcome.ok) {
+    if (outcome.result === "DEACTIVATED") {
+      const gone = await db.user.findFirst({
+        where: { id: { in: [request.requesterId, request.targetUserId] }, deactivatedAt: { not: null } },
+        select: { name: true },
+      });
+      return { ok: false, error: `${gone?.name ?? "One of them"} was just deactivated, so this swap can't go ahead.` };
+    }
     return {
       ok: false,
       error: outcome.result === "DECIDED" ? await describeDecidedRequest(requestId) : SHIFT_GONE_MESSAGE[outcome.result],

@@ -574,15 +574,18 @@ export async function markCampaignFilled(
   if (!FILLABLE.includes(campaign.status)) return { ok: false, reason: "TERMINAL" };
 
   const now = new Date();
+  // Only while the shift is still awarded: the assignee may have been
+  // deactivated (and the shift reopened) between the award and this call.
+  const stillAssigned = { status: "ASSIGNED" as const };
   // Still running: outreach ends with the fill.
   let { count } = await db.calloutCampaign.updateMany({
-    where: { shiftId, status: { in: FILLABLE }, endedAt: null },
+    where: { shiftId, status: { in: FILLABLE }, endedAt: null, shift: stillAssigned },
     data: { status: "FILLED", filledAt: now, endedAt: now },
   });
   if (count === 0) {
     // Outreach had already ended (Stop / exhaustion): keep its endedAt.
     ({ count } = await db.calloutCampaign.updateMany({
-      where: { shiftId, status: { in: FILLABLE } },
+      where: { shiftId, status: { in: FILLABLE }, shift: stillAssigned },
       data: { status: "FILLED", filledAt: now },
     }));
   }
