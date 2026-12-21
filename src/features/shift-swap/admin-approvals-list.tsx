@@ -9,7 +9,10 @@ import {
   approveShiftSwapRequest,
   denyShiftSwapRequest,
   type PendingShiftSwapApproval,
+  type SwapReceiverWorkload,
 } from "@/app/actions/shift-swap-approvals";
+import { personWarningKey } from "@/lib/schedule-rules/workload";
+import { PayPeriodHours, WorkloadIssues } from "@/features/workload/workload-notice";
 
 const KIND_LABEL = { SWAP: "Shift Swap", GIVEAWAY: "Shift Giveaway" } as const;
 
@@ -17,19 +20,44 @@ const KIND_LABEL = { SWAP: "Shift Swap", GIVEAWAY: "Shift Giveaway" } as const;
  * Manager approve/deny queue: PENDING_APPROVAL requests the target colleague
  * has already accepted. Approving is the only action anywhere in the
  * pipeline that reassigns `Shift.assignedWorkerId`.
+ *
+ * Each request shows the pay-period hours of everyone who would receive a
+ * shift, and any rest or overtime warnings. Approving with warnings takes a
+ * second, explicit "Approve anyway".
  */
 export function AdminApprovalsList({ requests }: { requests: PendingShiftSwapApproval[] }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  /** What the server saw at approval time, when it differs from what loaded. */
+  const [freshReceivers, setFreshReceivers] = useState<Record<string, SwapReceiverWorkload[]>>({});
   const [isPending, startTransition] = useTransition();
 
-  function handle(action: "approve" | "deny", id: string) {
+  const receiversOf = (r: PendingShiftSwapApproval) => freshReceivers[r.id] ?? r.receivers;
+  const hasWarnings = (r: PendingShiftSwapApproval) => receiversOf(r).some((x) => x.check.warnings.length > 0);
+  const isBlocked = (r: PendingShiftSwapApproval) => receiversOf(r).some((x) => x.check.blocks.length > 0);
+
+  function handle(action: "approve" | "deny", r: PendingShiftSwapApproval) {
+    const id = r.id;
+    if (action === "approve" && hasWarnings(r) && confirmId !== id) {
+      setConfirmId(id);
+      return;
+    }
     setError(null);
     setPendingId(id);
     startTransition(async () => {
-      const result = await (action === "approve" ? approveShiftSwapRequest(id) : denyShiftSwapRequest(id));
+      const confirmed = receiversOf(r).flatMap((x) => x.check.warnings.map((w) => personWarningKey(x.userId, w)));
+      const result = await (action === "approve" ? approveShiftSwapRequest(id, confirmed) : denyShiftSwapRequest(id));
       setPendingId(null);
+      if (!result.ok && "receivers" in result && result.receivers) {
+        // A schedule changed since the page loaded: show the new warnings and ask again.
+        setFreshReceivers((prev) => ({ ...prev, [id]: result.receivers! }));
+        setConfirmId(id);
+        setError("A schedule changed since this page loaded. Check the warnings again before approving.");
+        return;
+      }
+      setConfirmId(null);
       // On failure too: the request was usually just decided by another admin,
       // so refresh it off the queue (the error stays up, see below).
       if (!result.ok) setError(result.error);
@@ -71,11 +99,36 @@ export function AdminApprovalsList({ requests }: { requests: PendingShiftSwapApp
                 </p>
               )}
             </div>
+            <div className="space-y-2 border-t border-neutral-100 pt-2.5">
+              {receiversOf(r).map((receiver) => (
+                <div key={receiver.userId}>
+                  <PayPeriodHours check={receiver.check} prefix={`${receiver.name}, pay period`} />
+                  <WorkloadIssues
+                    blocks={receiver.check.blocks}
+                    warnings={receiver.check.warnings}
+                    className="mt-1"
+                  />
+                </div>
+              ))}
+            </div>
+            {confirmId === r.id && (
+              <p className="text-xs text-neutral-500">Approve despite the warnings?</p>
+            )}
             <div className="flex gap-1.5">
-              <Button size="sm" onClick={() => handle("approve", r.id)} disabled={disabled} loading={disabled}>
-                Approve
+              <Button
+                size="sm"
+                onClick={() => handle("approve", r)}
+                disabled={disabled || isBlocked(r)}
+                loading={disabled}
+              >
+                {confirmId === r.id ? "Approve anyway" : "Approve"}
               </Button>
-              <Button size="sm" variant="danger" onClick={() => handle("deny", r.id)} disabled={disabled}>
+              {confirmId === r.id && (
+                <Button size="sm" variant="outline" onClick={() => setConfirmId(null)} disabled={disabled}>
+                  Cancel
+                </Button>
+              )}
+              <Button size="sm" variant="danger" onClick={() => handle("deny", r)} disabled={disabled}>
                 Deny
               </Button>
             </div>

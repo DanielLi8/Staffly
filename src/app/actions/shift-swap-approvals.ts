@@ -17,6 +17,8 @@ import { hospitalDateTime } from "@/lib/timezone";
 import { notifyPartiesOfShiftSwapDecision } from "@/lib/notifications";
 import { SWAP_REASSIGNED_ACTION, buildSwapReassignmentDetails, firstName } from "@/lib/shift-swap/audit";
 import type { ShiftSwapKind } from "@/features/shift-swap/types";
+import { confirmedWarningsNote, personWarningKey, type WorkloadCheck } from "@/lib/schedule-rules";
+import { checkWorkload, lockSchedules, workloadShiftSelect, type WorkloadShift } from "@/lib/shifts/workload";
 
 export interface PendingShiftSwapApproval {
   id: string;
@@ -26,6 +28,50 @@ export interface PendingShiftSwapApproval {
   respondedAt: Date | null;
   giveShift: { startsAt: Date; endsAt: Date; departmentName: string; roleNeeded: string };
   receiveShift: { startsAt: Date; endsAt: Date } | null;
+  /**
+   * Rest and hours for each person who would RECEIVE a shift if approved: the
+   * colleague (both kinds) and, for a SWAP, the requester too. Each is judged
+   * on their schedule after the exchange, without the shift they give up.
+   */
+  receivers: SwapReceiverWorkload[];
+}
+
+export interface SwapReceiverWorkload {
+  userId: string;
+  name: string;
+  check: WorkloadCheck;
+}
+
+/** One shift changing hands in an approved request, and who receives it. */
+interface SwapMove {
+  shiftId: string;
+  from: string;
+  to: string;
+  toName: string;
+  toPosition: string | null;
+}
+
+function swapMoves(request: {
+  kind: ShiftSwapKind;
+  giveShiftId: string;
+  receiveShiftId: string | null;
+  requester: { id: string; name: string; position: string | null };
+  targetUser: { id: string; name: string; position: string | null };
+}): SwapMove[] {
+  const { requester, targetUser } = request;
+  const moves: SwapMove[] = [
+    { shiftId: request.giveShiftId, from: requester.id, to: targetUser.id, toName: targetUser.name, toPosition: targetUser.position },
+  ];
+  if (request.kind === "SWAP" && request.receiveShiftId) {
+    moves.push({
+      shiftId: request.receiveShiftId,
+      from: targetUser.id,
+      to: requester.id,
+      toName: requester.name,
+      toPosition: requester.position,
+    });
+  }
+  return moves;
 }
 
 /** Requests the colleague has accepted and that now await a manager's decision. */
@@ -35,31 +81,65 @@ export async function listPendingShiftSwapApprovals(): Promise<PendingShiftSwapA
   const requests = await db.shiftSwapRequest.findMany({
     where: { status: "PENDING_APPROVAL" },
     include: {
-      requester: { select: { name: true } },
-      targetUser: { select: { name: true } },
-      giveShift: { select: { startsAt: true, endsAt: true, roleNeeded: true, department: { select: { name: true } } } },
-      receiveShift: { select: { startsAt: true, endsAt: true } },
+      requester: { select: { id: true, name: true, position: true } },
+      targetUser: { select: { id: true, name: true, position: true } },
+      giveShift: { select: { ...workloadShiftSelect, department: { select: { name: true } } } },
+      receiveShift: { select: workloadShiftSelect },
     },
     orderBy: { respondedAt: "asc" },
   });
 
-  return requests.map((r) => ({
-    id: r.id,
-    kind: r.kind,
-    requesterName: r.requester.name,
-    targetName: r.targetUser.name,
-    respondedAt: r.respondedAt,
-    giveShift: {
-      startsAt: r.giveShift.startsAt,
-      endsAt: r.giveShift.endsAt,
-      departmentName: r.giveShift.department.name,
-      roleNeeded: r.giveShift.roleNeeded,
-    },
-    receiveShift: r.receiveShift ? { startsAt: r.receiveShift.startsAt, endsAt: r.receiveShift.endsAt } : null,
-  }));
+  const now = new Date();
+  return Promise.all(
+    requests.map(async (r) => {
+      const shifts = new Map<string, WorkloadShift>([[r.giveShift.id, r.giveShift]]);
+      if (r.receiveShift) shifts.set(r.receiveShift.id, r.receiveShift);
+      // Preview of the schedule after the exchange: each receiver without the shift they give up.
+      const moves = swapMoves(r);
+      const receivers = await Promise.all(
+        moves.map(async (move) => ({
+          userId: move.to,
+          name: move.toName,
+          check: await checkWorkload(
+            db,
+            shifts.get(move.shiftId)!,
+            {
+              userId: move.to,
+              position: move.toPosition,
+              withoutShiftIds: moves.filter((m) => m.from === move.to).map((m) => m.shiftId),
+            },
+            "POST_PUBLISH_OVERRIDE",
+            now
+          ),
+        }))
+      );
+      return {
+        id: r.id,
+        kind: r.kind,
+        requesterName: r.requester.name,
+        targetName: r.targetUser.name,
+        respondedAt: r.respondedAt,
+        giveShift: {
+          startsAt: r.giveShift.startsAt,
+          endsAt: r.giveShift.endsAt,
+          departmentName: r.giveShift.department.name,
+          roleNeeded: r.giveShift.roleNeeded,
+        },
+        receiveShift: r.receiveShift ? { startsAt: r.receiveShift.startsAt, endsAt: r.receiveShift.endsAt } : null,
+        receivers,
+      };
+    })
+  );
 }
 
-export type SwapApprovalResult = { ok: true } | { ok: false; error: string };
+export type SwapApprovalResult =
+  | { ok: true }
+  /**
+   * `receivers` set: nothing was saved because a receiver's rest or hours
+   * warnings were not all confirmed (or changed since the page loaded). Show
+   * them and resend with their `personWarningKey`s to approve anyway.
+   */
+  | { ok: false; error: string; receivers?: SwapReceiverWorkload[] };
 
 const DECIDED_STATUS_WORD: Partial<Record<ShiftSwapStatus, string>> = {
   APPROVED: "approved",
@@ -89,8 +169,8 @@ async function loadPendingApproval(requestId: string) {
     include: {
       giveShift: true,
       receiveShift: true,
-      requester: { select: { id: true, name: true } },
-      targetUser: { select: { id: true, name: true } },
+      requester: { select: { id: true, name: true, position: true } },
+      targetUser: { select: { id: true, name: true, position: true } },
     },
   });
 
@@ -101,9 +181,14 @@ async function loadPendingApproval(requestId: string) {
   return { request, error: null } as const;
 }
 
-type ApprovalRollback = "DECIDED" | "GIVE_SHIFT" | "RECEIVE_SHIFT";
+type ApprovalRollback =
+  | "DECIDED"
+  | "GIVE_SHIFT"
+  | "RECEIVE_SHIFT"
+  | { blocked: string[] }
+  | { warnings: SwapReceiverWorkload[] };
 
-const SHIFT_GONE_MESSAGE: Record<Exclude<ApprovalRollback, "DECIDED">, string> = {
+const SHIFT_GONE_MESSAGE: Record<"GIVE_SHIFT" | "RECEIVE_SHIFT", string> = {
   GIVE_SHIFT: "The give shift is no longer valid for this request.",
   RECEIVE_SHIFT: "The receive shift is no longer valid for this request.",
 };
@@ -119,9 +204,23 @@ const SHIFT_GONE_MESSAGE: Record<Exclude<ApprovalRollback, "DECIDED">, string> =
  * racing a cancel or edit, have one winner). Shifts are written in id order so
  * two swaps touching the same pair of shifts can't deadlock. Any miss rolls the
  * whole approval back and the loser is told what happened.
+ *
+ * Rest and hours: both people's schedules are locked first (`lockSchedules`),
+ * then, after the moves, each receiver is checked (`checkWorkload`) on their
+ * new schedule. A true overlap refuses the approval; short-turnaround and
+ * overtime warnings refuse it only until the admin confirms exactly those
+ * (`confirmedWarnings`, built with `personWarningKey`). Confirmed warnings go
+ * into each shift's activity line.
  */
-export async function approveShiftSwapRequest(requestId: string): Promise<SwapApprovalResult> {
+export async function approveShiftSwapRequest(
+  requestId: string,
+  confirmedWarnings: string[] = []
+): Promise<SwapApprovalResult> {
   const actor = await requireActor("ADMIN");
+  if (!Array.isArray(confirmedWarnings) || confirmedWarnings.length > 40 || confirmedWarnings.some((k) => typeof k !== "string")) {
+    return { ok: false, error: "Something went wrong. Refresh the page and try again." };
+  }
+  const confirmed = new Set(confirmedWarnings);
   const { request, error } = await loadPendingApproval(requestId);
   if (!request) return { ok: false, error: error! };
 
@@ -146,38 +245,22 @@ export async function approveShiftSwapRequest(requestId: string): Promise<SwapAp
 
   // One entry per shift changing hands: the shift, who must still hold it,
   // who receives it, and the audit line.
-  const moves = [
-    {
-      shiftId: request.giveShiftId,
-      from: request.requesterId,
-      to: request.targetUserId,
-      missing: "GIVE_SHIFT" as const,
+  const moves = swapMoves(request)
+    .map((move) => ({
+      ...move,
+      missing: move.shiftId === request.giveShiftId ? ("GIVE_SHIFT" as const) : ("RECEIVE_SHIFT" as const),
       details: buildSwapReassignmentDetails({
-        fromName: request.requester.name,
-        toName: request.targetUser.name,
+        fromName: move.from === request.requesterId ? request.requester.name : request.targetUser.name,
+        toName: move.toName,
         acceptedByName,
         approvedByName: approverName,
       }),
-    },
-    ...(request.kind === "SWAP" && request.receiveShift
-      ? [
-          {
-            shiftId: request.receiveShift.id,
-            from: request.targetUserId,
-            to: request.requesterId,
-            missing: "RECEIVE_SHIFT" as const,
-            details: buildSwapReassignmentDetails({
-              fromName: request.targetUser.name,
-              toName: request.requester.name,
-              acceptedByName,
-              approvedByName: approverName,
-            }),
-          },
-        ]
-      : []),
-  ].sort((a, b) => (a.shiftId < b.shiftId ? -1 : 1));
+    }))
+    .sort((a, b) => (a.shiftId < b.shiftId ? -1 : 1));
 
   const outcome = await guardedTransaction<void, ApprovalRollback>(async (tx) => {
+    await lockSchedules(tx, [request.requesterId, request.targetUserId]);
+
     const decided = await tx.shiftSwapRequest.updateMany({
       where: { id: requestId, status: "PENDING_APPROVAL" },
       data: { status: "APPROVED", approvedById: actor.id, approvedAt: now },
@@ -190,16 +273,42 @@ export async function approveShiftSwapRequest(requestId: string): Promise<SwapAp
         data: { assignedWorkerId: move.to, version: { increment: 1 } },
       });
       if (moved.count !== 1) throw new Rollback(move.missing);
+    }
+
+    // Judged on the schedules AFTER the exchange, read through this transaction.
+    const receivers: (SwapReceiverWorkload & { shiftId: string })[] = [];
+    for (const move of moves) {
+      const shift = await tx.shift.findUniqueOrThrow({ where: { id: move.shiftId }, select: workloadShiftSelect });
+      const check = await checkWorkload(tx, shift, { userId: move.to, position: move.toPosition }, "POST_PUBLISH_OVERRIDE", now);
+      receivers.push({ userId: move.to, name: move.toName, check, shiftId: move.shiftId });
+    }
+    const blocked = receivers.flatMap((r) => r.check.blocks.map((b) => `${r.name}: ${b.message}`));
+    if (blocked.length > 0) throw new Rollback<ApprovalRollback>({ blocked });
+    const unconfirmed = receivers.some((r) => r.check.warnings.some((w) => !confirmed.has(personWarningKey(r.userId, w))));
+    if (unconfirmed) {
+      throw new Rollback<ApprovalRollback>({ warnings: receivers.map(({ userId, name, check }) => ({ userId, name, check })) });
+    }
+
+    for (const move of moves) {
+      const receiver = receivers.find((r) => r.shiftId === move.shiftId)!;
+      // The mockup's audit line has no closing period; add one only before a note.
+      const note = confirmedWarningsNote(receiver.check.warnings);
       await tx.shiftActivity.create({
-        data: { shiftId: move.shiftId, actorId: actor.id, action, details: move.details },
+        data: {
+          shiftId: move.shiftId,
+          actorId: actor.id,
+          action,
+          details: note ? `${move.details}.${note}` : move.details,
+        },
       });
     }
   });
   if (!outcome.ok) {
-    return {
-      ok: false,
-      error: outcome.result === "DECIDED" ? await describeDecidedRequest(requestId) : SHIFT_GONE_MESSAGE[outcome.result],
-    };
+    const failure = outcome.result;
+    if (failure === "DECIDED") return { ok: false, error: await describeDecidedRequest(requestId) };
+    if (failure === "GIVE_SHIFT" || failure === "RECEIVE_SHIFT") return { ok: false, error: SHIFT_GONE_MESSAGE[failure] };
+    if ("blocked" in failure) return { ok: false, error: `Can't approve: ${failure.blocked.join("; ")}.` };
+    return { ok: false, error: "Check these warnings before approving.", receivers: failure.warnings };
   }
 
   await notifyPartiesOfShiftSwapDecision({
