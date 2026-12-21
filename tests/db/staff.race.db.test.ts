@@ -350,7 +350,7 @@ describe("S8: a set-password link used from two tabs at once", () => {
       expect(after.password).not.toBeNull();
       expect(after.inviteTokenHash).toBeNull();
     }
-  });
+  }, 60_000); // 2 x bcrypt cost 12 per round, run one after the other: about 5 s on CI.
 
   it("a deactivated person's link stops working", async () => {
     const [, , c] = f.workers;
