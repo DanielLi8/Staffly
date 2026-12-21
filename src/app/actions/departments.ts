@@ -6,6 +6,7 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireAuth } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
+import { guardedTransaction, Rollback } from "@/lib/db-guard";
 import { DEPARTMENT_ICON_KEYS } from "@/lib/department-icons";
 import {
   DEPARTMENT_MESSAGES,
@@ -85,10 +86,27 @@ export async function createDepartment(raw: unknown): Promise<DepartmentActionRe
   }
 }
 
-export async function updateDepartment(departmentId: string, raw: unknown): Promise<DepartmentActionResult> {
+const expectedSchema = z.object({
+  name: z.string(),
+  code: z.string(),
+  wing: z.string().nullable(),
+  iconKey: z.string(),
+});
+
+/**
+ * Edit a department. Conditional on the values the form was opened with
+ * (`expected`), so of two admins editing the same department the second is
+ * told who changed it instead of silently overwriting them.
+ */
+export async function updateDepartment(
+  departmentId: unknown,
+  raw: unknown,
+  expected: unknown
+): Promise<DepartmentActionResult> {
   const session = await requireAuth("ADMIN");
   const parsed = formSchema.safeParse(raw);
-  if (typeof departmentId !== "string" || !departmentId || !parsed.success) return INVALID_REQUEST;
+  const was = expectedSchema.safeParse(expected);
+  if (typeof departmentId !== "string" || !departmentId || !parsed.success || !was.success) return INVALID_REQUEST;
   const validation = validateDepartmentInput(parsed.data, DEPARTMENT_ICON_KEYS);
   if (!validation.ok) return { ok: false, fieldErrors: validation.fieldErrors };
   const record = validation.record;
@@ -102,9 +120,11 @@ export async function updateDepartment(departmentId: string, raw: unknown): Prom
   });
   if (clash) return { ok: false, fieldErrors: { code: DEPARTMENT_MESSAGES.codeTaken } };
 
+  let outcome;
   try {
-    await db.$transaction(async (tx) => {
-      await tx.department.update({ where: { id: departmentId }, data: record });
+    outcome = await guardedTransaction<void, "CHANGED">(async (tx) => {
+      const won = await tx.department.updateMany({ where: { id: departmentId, ...was.data }, data: record });
+      if (won.count !== 1) throw new Rollback("CHANGED");
       await writeAudit(tx, {
         actorId: session.user.id,
         action: "DEPARTMENT_UPDATED",
@@ -118,6 +138,21 @@ export async function updateDepartment(departmentId: string, raw: unknown): Prom
     if (codeTaken(err)) return { ok: false, fieldErrors: { code: DEPARTMENT_MESSAGES.codeTaken } };
     throw err;
   }
+  if (!outcome.ok) return { ok: false, fieldErrors: {}, formError: await describeDepartmentChange(departmentId) };
+
   revalidateDepartments();
   return { ok: true, id: departmentId };
+}
+
+/** The losing editor's message: who changed the department, and to what. */
+async function describeDepartmentChange(departmentId: string): Promise<string> {
+  const now = await db.department.findUnique({ where: { id: departmentId }, select: { name: true, code: true } });
+  if (!now) return "This department no longer exists.";
+  const last = await db.auditLog.findFirst({
+    where: { targetType: "Department", targetId: departmentId, action: "DEPARTMENT_UPDATED" },
+    orderBy: { createdAt: "desc" },
+    select: { actorId: true },
+  });
+  const actor = last ? await db.user.findUnique({ where: { id: last.actorId }, select: { name: true } }) : null;
+  return `${actor?.name ?? "Someone else"} just changed this department to ${now.name} (${now.code}). Your edit wasn't saved: check the form and save again, or cancel.`;
 }

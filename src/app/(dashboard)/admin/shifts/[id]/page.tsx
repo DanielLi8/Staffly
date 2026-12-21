@@ -220,6 +220,7 @@ function formatActivityAction(action: string): string {
   const map: Record<string, string> = {
     SHIFT_CREATED: "Shift created",
     WORKER_ASSIGNED: "Worker assigned",
+    SHIFT_REOPENED: "Reopened - assignee deactivated",
     SHIFT_CANCELLED: "Shift cancelled",
     SHIFT_CLOSED: "Shift closed",
     SHIFT_TIME_EDITED: "Shift time edited",

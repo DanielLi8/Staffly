@@ -27,7 +27,6 @@ function input(overrides: Partial<StaffFormInput> = {}): StaffFormInput {
     hireDate: "",
     seniorityRank: "",
     phone: "",
-    phoneConfirmed: false,
     isTeamLead: false,
     memberships: [],
     ...overrides,
@@ -72,7 +71,6 @@ describe("validateStaffInput", () => {
         hireDate: "2026-11-02",
         seniorityRank: "12",
         phone: "+1 (416) 555-0199",
-        phoneConfirmed: true,
         memberships: [
           { departmentId: "d1", title: " Float  RPN " },
           { departmentId: "d2", title: "RPN" },
@@ -92,7 +90,6 @@ describe("validateStaffInput", () => {
         hireDate: new Date(Date.UTC(2026, 10, 2)),
         seniorityRank: 12,
         phone: "+14165550199",
-        phoneConfirmed: true,
         isTeamLead: false,
         memberships: [
           { departmentId: "d1", title: "Float RPN" },
@@ -137,9 +134,9 @@ describe("validateStaffInput", () => {
     expect(result).toEqual({ ok: false, fieldErrors: { memberships: STAFF_MESSAGES.membershipDuplicate } });
   });
 
-  it("ignores email on edit, and never confirms a missing phone", () => {
-    const result = validateStaffInput(input({ email: "", phone: " ", phoneConfirmed: true }), { requireEmail: false });
-    expect(result.ok && result.record).toMatchObject({ email: null, phone: null, phoneConfirmed: false });
+  it("ignores email on edit, and reads a blank phone as none", () => {
+    const result = validateStaffInput(input({ email: "", phone: " " }), { requireEmail: false });
+    expect(result.ok && result.record).toMatchObject({ email: null, phone: null });
   });
 
   it("falls back to the first membership when the main department was removed", () => {

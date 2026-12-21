@@ -5,8 +5,8 @@ export type DeactivationReason = (typeof DEACTIVATION_REASONS)[number];
 
 /**
  * - ACTIVE: can sign in.
- * - PENDING: added by an admin, no password yet (sign-in invites come with the
- *   account-invite flow), so they can't sign in yet.
+ * - PENDING: added by an admin and has no password yet, so they can't sign in
+ *   until they use their set-password link (`src/lib/staff/invite.ts`).
  * - DEACTIVATED: access removed; history kept.
  */
 export type StaffStatus = "ACTIVE" | "PENDING" | "DEACTIVATED";
@@ -22,10 +22,25 @@ export function staffStatus(user: { deactivatedAt: Date | null; hasPassword: boo
   return user.hasPassword ? "ACTIVE" : "PENDING";
 }
 
-/** A shift that blocks deactivation until an admin reassigns or cancels it. */
+/**
+ * One of the person's assigned shifts that hasn't ended. Deactivating them
+ * reopens the ones that haven't started yet (see `deactivateStaffMember`) and
+ * leaves one already under way assigned.
+ */
 export interface UpcomingShift {
   id: string;
   startsAt: Date;
   endsAt: Date;
   departmentName: string;
+}
+
+/** Which of the person's upcoming assigned shifts deactivation reopens: those not yet started. */
+export function splitUpcomingShifts<T extends { startsAt: Date }>(
+  shifts: T[],
+  now: Date
+): { toReopen: T[]; underWay: T[] } {
+  return {
+    toReopen: shifts.filter((s) => s.startsAt > now),
+    underWay: shifts.filter((s) => s.startsAt <= now),
+  };
 }

@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { Plus } from "lucide-react";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
-import { canManageStaffAccounts } from "@/lib/authz/staff-accounts";
 import { staffStatus } from "@/lib/staff/accounts";
 import { StaffList } from "@/features/staff/staff-list";
 import { DepartmentList } from "@/features/staff/department-list";
@@ -13,8 +12,8 @@ export const metadata = { title: "Staff – Staffly" };
 
 /**
  * The one Staff page: every STAFF account (search + status filter, each row
- * opening that person's record at /admin/workers/[id]) and the department
- * list. "Add staff" only shows for whoever `canManageStaffAccounts` allows.
+ * opening that person's record at /admin/workers/[id]), Add staff, and the
+ * department list.
  */
 export default async function AdminStaffPage() {
   const session = await getSession();
@@ -37,6 +36,7 @@ export default async function AdminStaffPage() {
           orderBy: { department: { sortOrder: "asc" } },
           select: { title: true, department: { select: { id: true, name: true, code: true } } },
         },
+        _count: { select: { bids: true, assignedShifts: true } },
       },
     }),
     db.department.findMany({
@@ -59,6 +59,8 @@ export default async function AdminStaffPage() {
     employeeId: u.employeeId,
     position: u.position,
     isTeamLead: u.isTeamLead,
+    bidCount: u._count.bids,
+    assignedCount: u._count.assignedShifts,
     status: staffStatus({ deactivatedAt: u.deactivatedAt, hasPassword: Boolean(u.password) }),
     memberships: u.departmentMemberships.map((m) => ({
       departmentId: m.department.id,
@@ -68,11 +70,6 @@ export default async function AdminStaffPage() {
     })),
   }));
   const current = rows.filter((r) => r.status !== "DEACTIVATED").length;
-  const canAdd = canManageStaffAccounts({
-    id: session.user.id,
-    role: session.user.role,
-    email: session.user.email,
-  });
 
   return (
     <div className="space-y-6">
@@ -84,15 +81,13 @@ export default async function AdminStaffPage() {
             {departments.length === 1 ? "department" : "departments"}
           </p>
         </div>
-        {canAdd && (
-          <Link
-            href="/admin/workers/new"
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-md bg-primary-700 px-4 text-sm font-medium text-white transition-colors hover:bg-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
-          >
-            <Plus className="h-4 w-4" aria-hidden />
-            Add staff
-          </Link>
-        )}
+        <Link
+          href="/admin/workers/new"
+          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 self-start rounded-md bg-primary-700 px-4 text-sm font-medium text-white transition-colors hover:bg-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 sm:self-auto"
+        >
+          <Plus className="h-4 w-4" aria-hidden />
+          Add staff
+        </Link>
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">

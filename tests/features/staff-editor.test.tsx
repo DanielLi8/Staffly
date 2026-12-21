@@ -28,14 +28,25 @@ const initial: StaffFormInput = {
   hireDate: "2023-01-09",
   seniorityRank: "",
   phone: "",
-  phoneConfirmed: false,
   isTeamLead: false,
   memberships: [{ departmentId: "dept-icu", title: "RN" }],
 };
 
-function renderEdit(overrides: Partial<StaffFormInput> = {}, extra: { legacyPosition?: string } = {}) {
+const SEEN = "2026-12-01T10:00:00.123Z";
+
+function renderEdit(
+  overrides: Partial<StaffFormInput> = {},
+  extra: { legacyPosition?: string; phoneVerified?: boolean } = {}
+) {
   render(
-    <StaffEditor mode="edit" userId="u5" departments={departments} initial={{ ...initial, ...overrides }} {...extra} />
+    <StaffEditor
+      mode="edit"
+      userId="u5"
+      expectedUpdatedAt={SEEN}
+      departments={departments}
+      initial={{ ...initial, ...overrides }}
+      {...extra}
+    />
   );
 }
 
@@ -100,7 +111,8 @@ describe("StaffEditor", () => {
           { departmentId: "dept-icu", title: "RN" },
           { departmentId: "dept-med", title: "Float RPN" },
         ],
-      })
+      }),
+      SEEN
     );
     expect(await screen.findByText("Changes saved")).toBeInTheDocument();
     expect(refresh).toHaveBeenCalled();
@@ -112,7 +124,9 @@ describe("StaffEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove from Intensive Care Unit" }));
     expect(screen.getByText("Not in any department yet.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    await waitFor(() => expect(updateStaffMember).toHaveBeenCalledWith("u5", expect.objectContaining({ memberships: [] })));
+    await waitFor(() =>
+      expect(updateStaffMember).toHaveBeenCalledWith("u5", expect.objectContaining({ memberships: [] }), SEEN)
+    );
   });
 
   it("offers a main-department choice only with two or more memberships", () => {
@@ -139,22 +153,39 @@ describe("StaffEditor", () => {
   });
 
   it("renders the server's typed field errors inline", async () => {
-    updateStaffMember.mockResolvedValue({ ok: false, fieldErrors: { phone: STAFF_MESSAGES.phoneTaken } });
+    updateStaffMember.mockResolvedValue({ ok: false, fieldErrors: { employeeId: STAFF_MESSAGES.employeeIdTaken } });
     renderEdit();
-    fireEvent.change(screen.getByLabelText("Mobile number (optional)"), { target: { value: "+14165550101" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: /I confirmed this number/ }));
+    fireEvent.change(screen.getByLabelText("Employee ID (optional)"), { target: { value: "E-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
-    expect(await screen.findByText(STAFF_MESSAGES.phoneTaken)).toBeInTheDocument();
-    expect(screen.getByLabelText("Mobile number (optional)")).toHaveAttribute("aria-invalid", "true");
+    expect(await screen.findByText(STAFF_MESSAGES.employeeIdTaken)).toBeInTheDocument();
+    expect(screen.getByLabelText("Employee ID (optional)")).toHaveAttribute("aria-invalid", "true");
     expect(screen.queryByText("Changes saved")).toBeNull();
   });
 
-  it("keeps the confirmation box off until there is a number", () => {
+  it("shows who won when the record changed since it was opened", async () => {
+    const formError = "James Okafor just changed this record. Reload the page to see the latest, then make your change again.";
+    updateStaffMember.mockResolvedValue({ ok: false, fieldErrors: {}, formError });
     renderEdit();
-    expect(screen.getByRole("checkbox", { name: /I confirmed this number/ })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Mobile number (optional)"), { target: { value: "+14165550101" } });
-    expect(screen.getByRole("checkbox", { name: /I confirmed this number/ })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(formError);
+  });
+
+  it("says a verified number stays verified, and a changed one won't be", () => {
+    renderEdit({ phone: "+14165550101" }, { phoneVerified: true });
+    expect(screen.getByText("Verified. Texts and calls go to this number.")).toBeInTheDocument();
+    // Same number, typed differently: still the verified one.
+    fireEvent.change(screen.getByLabelText("Mobile number (optional)"), { target: { value: "+1 416 555 0101" } });
+    expect(screen.getByText("Verified. Texts and calls go to this number.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Mobile number (optional)"), { target: { value: "+14165550999" } });
+    expect(screen.getByText(/A changed number is saved unverified/)).toBeInTheDocument();
+    // There is no way for an admin to mark a number verified.
+    expect(screen.queryByRole("checkbox", { name: /confirmed/i })).toBeNull();
+  });
+
+  it("says an unverified number isn't texted yet", () => {
+    renderEdit({ phone: "+14165550101" }, { phoneVerified: false });
+    expect(screen.getByText(/Not verified yet/)).toBeInTheDocument();
   });
 
   it("shows a generic retry message when the action throws", async () => {
@@ -164,8 +195,16 @@ describe("StaffEditor", () => {
     expect(await screen.findByText("Couldn't save. Check your connection and try again.")).toBeInTheDocument();
   });
 
-  it("creates a new hire and opens their record", async () => {
-    createStaffMember.mockResolvedValue({ ok: true, id: "new-1" });
+  it("adds a staff member and shows their one-time set-password link", async () => {
+    createStaffMember.mockResolvedValue({
+      ok: true,
+      id: "new-1",
+      invite: {
+        url: "http://localhost:3202/set-password?token=abc",
+        expiresAt: new Date("2026-12-27T15:00:00Z"),
+        emailed: false,
+      },
+    });
     render(
       <StaffEditor
         mode="create"
@@ -179,13 +218,17 @@ describe("StaffEditor", () => {
     addDepartment("Emergency Department");
     fireEvent.click(screen.getByRole("button", { name: "Add staff member" }));
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/admin/workers/new-1?added=1"));
+    expect(await screen.findByText("Jordan Lee was added")).toBeInTheDocument();
+    expect(screen.getByLabelText("Set-password link")).toHaveValue("http://localhost:3202/set-password?token=abc");
+    expect(screen.getByText(/Send it to them yourself/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open their record" })).toHaveAttribute("href", "/admin/workers/new-1");
     expect(createStaffMember).toHaveBeenCalledWith(
       expect.objectContaining({
         email: "jordan.lee@hospital.ca",
         memberships: [{ departmentId: "dept-er", title: "PSW" }],
       })
     );
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("requires an email and position for a new hire", async () => {

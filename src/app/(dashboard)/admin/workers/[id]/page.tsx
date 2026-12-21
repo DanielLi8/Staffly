@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, CalendarDays, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, CalendarDays } from "lucide-react";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
-import { canManageStaffAccounts } from "@/lib/authz/staff-accounts";
 import { staffStatus } from "@/lib/staff/accounts";
 import { isCanonicalPosition } from "@/lib/staff/positions";
 import { formatDateOnly } from "@/lib/staff/validation";
@@ -14,13 +13,7 @@ import { StaffStatusPill, TeamLeadPill } from "@/features/staff/staff-status-pil
 
 export const metadata = { title: "Staff Member – Staffly" };
 
-export default async function StaffMemberPage({
-  params,
-  searchParams,
-}: {
-  params: { id: string };
-  searchParams: { added?: string };
-}) {
+export default async function StaffMemberPage({ params }: { params: { id: string } }) {
   const session = await getSession();
   if (!session || session.user.role !== "ADMIN") redirect("/worker/shifts");
 
@@ -44,6 +37,8 @@ export default async function StaffMemberPage({
         isTeamLead: true,
         deactivatedAt: true,
         deactivationReason: true,
+        inviteExpiresAt: true,
+        updatedAt: true,
         departmentMemberships: {
           orderBy: { department: { sortOrder: "asc" } },
           select: { departmentId: true, title: true, department: { select: { name: true } } },
@@ -64,11 +59,6 @@ export default async function StaffMemberPage({
   if (!user || user.role !== "STAFF") notFound();
 
   const status = staffStatus({ deactivatedAt: user.deactivatedAt, hasPassword: Boolean(user.password) });
-  const canManage = canManageStaffAccounts({
-    id: session.user.id,
-    role: session.user.role,
-    email: session.user.email,
-  });
   const primary =
     user.departmentMemberships.find((m) => m.department.name === user.department) ?? user.departmentMemberships[0];
 
@@ -102,12 +92,6 @@ export default async function StaffMemberPage({
             View schedule
           </Link>
         </div>
-        {searchParams.added === "1" && (
-          <p role="status" className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden />
-            {user.name} was added.
-          </p>
-        )}
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -115,6 +99,7 @@ export default async function StaffMemberPage({
           key={user.id}
           mode="edit"
           userId={user.id}
+          expectedUpdatedAt={user.updatedAt.toISOString()}
           departments={departments}
           phoneVerified={Boolean(user.phoneVerifiedAt)}
           legacyPosition={user.position && !isCanonicalPosition(user.position) ? user.position : null}
@@ -126,7 +111,6 @@ export default async function StaffMemberPage({
             hireDate: formatDateOnly(user.hireDate),
             seniorityRank: user.seniorityRank?.toString() ?? "",
             phone: user.phone ?? "",
-            phoneConfirmed: Boolean(user.phone && user.phoneVerifiedAt),
             isTeamLead: user.isTeamLead,
             memberships: user.departmentMemberships.map((m) => ({ departmentId: m.departmentId, title: m.title })),
           }}
@@ -137,7 +121,7 @@ export default async function StaffMemberPage({
           status={status}
           deactivatedAt={user.deactivatedAt}
           deactivationReason={user.deactivationReason}
-          canManage={canManage}
+          invite={user.inviteExpiresAt ? { expiresAt: user.inviteExpiresAt, expired: user.inviteExpiresAt <= now } : null}
           upcomingShifts={user.assignedShifts.map((s) => ({
             id: s.id,
             startsAt: s.startsAt,

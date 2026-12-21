@@ -15,7 +15,8 @@ import {
   type StaffFieldErrors,
   type StaffFormInput,
 } from "@/lib/staff/validation";
-import { createStaffMember, updateStaffMember } from "@/app/actions/staff";
+import { createStaffMember, updateStaffMember, type InviteLink } from "@/app/actions/staff";
+import { InviteLinkBox } from "./invite-link";
 import type { DepartmentChoice } from "./types";
 
 export type StaffEditorProps = {
@@ -25,7 +26,15 @@ export type StaffEditorProps = {
   phoneVerified?: boolean;
   /** A stored position that isn't one of the canonical ones (legacy data). */
   legacyPosition?: string | null;
-} & ({ mode: "create" } | { mode: "edit"; userId: string });
+} & (
+  | { mode: "create" }
+  | {
+      mode: "edit";
+      userId: string;
+      /** The record's `updatedAt` when this page rendered: a save only lands if nobody changed it since. */
+      expectedUpdatedAt: string;
+    }
+);
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
@@ -48,6 +57,54 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   );
 }
 
+/** Same normalization as `validateStaffInput`, so "+1 416 555 1234" counts as unchanged. */
+function samePhone(a: string, b: string): boolean {
+  const norm = (v: string) => v.replace(/[\s().-]/g, "");
+  return norm(a) === norm(b);
+}
+
+/**
+ * Whether texts and calls reach this number. An admin can't verify a number:
+ * a changed one is saved unverified and they verify it on their Profile.
+ */
+function PhoneStatus({
+  id,
+  phone,
+  initialPhone,
+  verified,
+}: {
+  id: string;
+  phone: string;
+  initialPhone: string;
+  verified: boolean;
+}) {
+  if (!phone.trim()) {
+    return (
+      <p id={id} className="text-sm text-neutral-500">
+        No number. They get callouts by email and in the app only.
+      </p>
+    );
+  }
+  if (!samePhone(phone, initialPhone)) {
+    return (
+      <p id={id} className="text-sm text-amber-800">
+        {initialPhone.trim() ? "A changed number" : "A new number"} is saved unverified. Texts and calls start once
+        they verify it on their Profile.
+      </p>
+    );
+  }
+  return verified ? (
+    <p id={id} className="flex items-center gap-1.5 text-sm text-emerald-700">
+      <CheckCircle2 className="h-4 w-4" aria-hidden />
+      Verified. Texts and calls go to this number.
+    </p>
+  ) : (
+    <p id={id} className="text-sm text-amber-800">
+      Not verified yet. Texts and calls start once they verify it on their Profile.
+    </p>
+  );
+}
+
 /**
  * One staff record: details, phone, Team Lead and department memberships, all
  * saved together. Validation runs here with the same pure rules
@@ -62,6 +119,7 @@ export function StaffEditor(props: StaffEditorProps) {
   const [formError, setFormError] = useState("");
   const [saved, setSaved] = useState(false);
   const [addDepartmentId, setAddDepartmentId] = useState("");
+  const [added, setAdded] = useState<{ id: string; name: string; invite: InviteLink } | null>(null);
   const [pending, startTransition] = useTransition();
 
   const departmentById = new Map(departments.map((d) => [d.id, d]));
@@ -100,23 +158,67 @@ export function StaffEditor(props: StaffEditorProps) {
     setErrors({});
     startTransition(async () => {
       try {
-        const result =
-          props.mode === "create" ? await createStaffMember(form) : await updateStaffMember(props.userId, form);
+        if (props.mode === "create") {
+          const result = await createStaffMember(form);
+          if (!result.ok) {
+            setErrors(result.fieldErrors);
+            setFormError(result.formError ?? "Fix the highlighted fields.");
+            return;
+          }
+          setAdded({ id: result.id, name: form.name.trim().replace(/\s+/g, " "), invite: result.invite });
+          return;
+        }
+        const result = await updateStaffMember(props.userId, form, props.expectedUpdatedAt);
         if (!result.ok) {
           setErrors(result.fieldErrors);
           setFormError(result.formError ?? "Fix the highlighted fields.");
           return;
         }
-        if (props.mode === "create") {
-          router.push(`/admin/workers/${result.id}?added=1`);
-        } else {
-          setSaved(true);
-          router.refresh();
-        }
+        setSaved(true);
+        router.refresh();
       } catch {
         setFormError("Couldn't save. Check your connection and try again.");
       }
     });
+  }
+
+  if (added) {
+    return (
+      <section className="card-base space-y-4 p-5" aria-labelledby="staff-added-heading">
+        <p id="staff-added-heading" role="status" className="flex items-center gap-2 font-semibold text-emerald-800">
+          <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden />
+          {added.name} was added
+        </p>
+        <p className="text-sm text-neutral-600">
+          They can&apos;t sign in until they set a password with this link.
+        </p>
+        <InviteLinkBox
+          url={added.invite.url}
+          expiresAt={added.invite.expiresAt}
+          emailed={added.invite.emailed}
+          name={added.name}
+        />
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setAdded(null);
+              setForm(initial);
+              setErrors({});
+            }}
+          >
+            Add another
+          </Button>
+          <Link
+            href={`/admin/workers/${added.id}`}
+            className="inline-flex h-10 items-center justify-center rounded-md bg-primary-700 px-4 text-sm font-medium text-white transition-colors hover:bg-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
+          >
+            Open their record
+          </Link>
+        </div>
+      </section>
+    );
   }
 
   const describe = (field: StaffField) => (errors[field] ? `staff-${field}-error` : undefined);
@@ -247,10 +349,7 @@ export function StaffEditor(props: StaffEditorProps) {
         </label>
       </Section>
 
-      <Section
-        title="Phone"
-        description="Text and call alerts go only to a verified number."
-      >
+      <Section title="Phone" description="Texts and calls go only to a number they have verified themselves.">
         <div className="sm:max-w-xs">
           <Label htmlFor="staff-phone">Mobile number (optional)</Label>
           <Input
@@ -261,32 +360,19 @@ export function StaffEditor(props: StaffEditorProps) {
             onChange={(e) => update({ phone: e.target.value })}
             autoComplete="off"
             aria-invalid={invalid("phone")}
-            aria-describedby={describe("phone")}
+            aria-describedby={describe("phone") ?? "staff-phone-status"}
             className={errors.phone ? "border-accent" : undefined}
           />
           <FieldError id="staff-phone-error" message={errors.phone} />
         </div>
-        {mode === "edit" && props.phoneVerified && initial.phone === form.phone && form.phoneConfirmed && (
-          <p className="flex items-center gap-1.5 text-sm text-emerald-700">
-            <CheckCircle2 className="h-4 w-4" aria-hidden />
-            Verified
-          </p>
-        )}
-        <label className="flex items-start gap-3">
-          <input
-            type="checkbox"
-            checked={form.phoneConfirmed}
-            disabled={!form.phone.trim()}
-            onChange={(e) => update({ phoneConfirmed: e.target.checked })}
-            className="mt-0.5 h-5 w-5 shrink-0 rounded border-neutral-300 text-primary-700 focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-50"
+        {!errors.phone && (
+          <PhoneStatus
+            id="staff-phone-status"
+            phone={form.phone}
+            initialPhone={initial.phone}
+            verified={mode === "edit" && Boolean(props.phoneVerified)}
           />
-          <span>
-            <span className="block text-sm font-medium text-neutral-900">I confirmed this number with them</span>
-            <span className="block text-xs text-neutral-500">
-              Turns on text and call alerts now. Leave it unticked and they verify it themselves on their Profile.
-            </span>
-          </span>
-        </label>
+        )}
       </Section>
 
       <Section

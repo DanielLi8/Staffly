@@ -1,20 +1,16 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
-import { canManageStaffAccounts } from "@/lib/authz/staff-accounts";
 import { StaffEditor } from "@/features/staff/staff-editor";
 
 export const metadata = { title: "Add Staff – Staffly" };
 
-/** Add a new hire. Only for an admin `canManageStaffAccounts` allows. */
+/** Add a staff member. They get a one-time set-password link (see `createStaffMember`). */
 export default async function AddStaffPage() {
   const session = await getSession();
   if (!session || session.user.role !== "ADMIN") redirect("/worker/shifts");
-  if (!canManageStaffAccounts({ id: session.user.id, role: session.user.role, email: session.user.email })) {
-    notFound();
-  }
 
   const departments = await db.department.findMany({
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
@@ -34,7 +30,7 @@ export default async function AddStaffPage() {
         <div>
           <h1 className="page-title">Add staff</h1>
           <p className="mt-0.5 text-sm text-neutral-500">
-            They can&apos;t sign in until they have a password. Sign-in invites aren&apos;t available yet.
+            Once they&apos;re added, you get a link for them to set their password and sign in.
           </p>
         </div>
       </div>
@@ -50,7 +46,6 @@ export default async function AddStaffPage() {
           hireDate: "",
           seniorityRank: "",
           phone: "",
-          phoneConfirmed: false,
           isTeamLead: false,
           memberships: [],
         }}

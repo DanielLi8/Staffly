@@ -131,11 +131,17 @@ model User {
   seniorityRank      Int?
   phoneVerifiedAt    DateTime?
   /// Set when the account is deactivated (never a hard delete). A deactivated
-  /// person can't sign in, isn't paged by the callout cascade, can't bid by any
-  /// channel and isn't offered as a swap/giveaway colleague. Cleared on
-  /// reactivation. See `src/app/actions/staff.ts`.
+  /// person can't sign in (an existing session stops working too), isn't paged
+  /// by the callout cascade, can't bid by any channel, can't be awarded or
+  /// swapped a shift, and isn't offered as a swap/giveaway colleague. Cleared
+  /// on reactivation. See `src/app/actions/staff.ts`.
   deactivatedAt      DateTime?
   deactivationReason String?
+  /// SHA-256 of the one-time set-password link an admin hands a person with
+  /// no password yet (the raw token is never stored). Cleared when it is used
+  /// or replaced. See `src/lib/staff/invite.ts`.
+  inviteTokenHash    String?   @unique
+  inviteExpiresAt    DateTime?
   hospitalId         String?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt

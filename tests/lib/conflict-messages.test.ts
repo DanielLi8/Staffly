@@ -33,6 +33,12 @@ describe("shiftConflictMessage", () => {
     ).toBe("This shift was just awarded to Maria Lopez by James Okafor.");
   });
 
+  it("says a shift was reopened because its assignee was deactivated, and by whom", () => {
+    expect(
+      shiftConflictMessage(shift({ status: "OPEN", lastChange: { action: "SHIFT_REOPENED", actorName: "Sarah Chen" } }))
+    ).toBe("This shift was just reopened: Sarah Chen deactivated the person it was assigned to.");
+  });
+
   it("names who cancelled it", () => {
     expect(
       shiftConflictMessage(

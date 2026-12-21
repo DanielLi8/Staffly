@@ -8,6 +8,8 @@ export interface StaffRow {
   employeeId: string | null;
   position: string | null;
   isTeamLead: boolean;
+  bidCount: number;
+  assignedCount: number;
   status: StaffStatus;
   memberships: { departmentId: string; code: string; name: string; title: string }[];
 }

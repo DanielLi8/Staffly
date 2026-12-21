@@ -137,9 +137,20 @@ export function DepartmentList({ departments }: { departments: DepartmentRow[] }
   const router = useRouter();
   const [editing, setEditing] = useState<string | null>(null);
 
-  async function save(id: string | null, input: DepartmentFormInput) {
-    const result = id ? await updateDepartment(id, input) : await createDepartment(input);
-    if (!result.ok) return result;
+  async function save(department: DepartmentRow | null, input: DepartmentFormInput) {
+    const result = department
+      ? await updateDepartment(department.id, input, {
+          name: department.name,
+          code: department.code,
+          wing: department.wing,
+          iconKey: department.iconKey,
+        })
+      : await createDepartment(input);
+    if (!result.ok) {
+      // Lost a race: show the winner's version underneath (the next save is conditional on it).
+      if (result.formError) router.refresh();
+      return result;
+    }
     setEditing(null);
     router.refresh();
     return null;
@@ -184,7 +195,7 @@ export function DepartmentList({ departments }: { departments: DepartmentRow[] }
                     idPrefix={`dept-${d.id}`}
                     initial={{ name: d.name, code: d.code, wing: d.wing ?? "", iconKey: d.iconKey }}
                     submitLabel="Save"
-                    onSubmit={(input) => save(d.id, input)}
+                    onSubmit={(input) => save(d, input)}
                     onCancel={() => setEditing(null)}
                   />
                 </li>

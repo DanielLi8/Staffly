@@ -24,7 +24,7 @@ export function StaffStatusPill({ status, className }: { status: StaffStatus; cl
 
 export function TeamLeadPill() {
   return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-primary-50 px-2 py-0.5 text-2xs font-bold uppercase tracking-wide text-primary-700">
+    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-primary-50 px-2 py-0.5 text-2xs font-semibold text-primary-700">
       <ShieldCheck className="h-3 w-3" aria-hidden />
       Team Lead
     </span>

@@ -40,43 +40,32 @@ function matchesQuery(row: StaffRow, q: string): boolean {
     .every((word) => haystack.includes(word));
 }
 
-/** The canonical code in the wide table (full name on hover), the full name when stacked. */
-function PositionText({ position, full = false }: { position: string | null; full?: boolean }) {
-  if (!position) return <span className="text-neutral-500">No position</span>;
-  const canonical = findPosition(position);
-  return (
-    <span className="text-neutral-800">
-      {canonical && full ? (
-        canonical.label
-      ) : canonical ? (
-        <abbr title={canonical.label} className="font-semibold no-underline">
-          {canonical.code}
-        </abbr>
-      ) : (
-        position
-      )}
-    </span>
-  );
+/** The canonical label ("Registered Nurse"), or a legacy free-text value as stored. */
+function positionLabel(position: string | null): string | null {
+  if (!position) return null;
+  return findPosition(position)?.label ?? position;
 }
 
 function Departments({ row }: { row: StaffRow }) {
-  if (row.memberships.length === 0) return <span className="text-neutral-500">No department</span>;
+  if (row.memberships.length === 0) return <p className="text-xs text-neutral-500">No department</p>;
   return (
-    <ul className="space-y-1">
-      {row.memberships.map((m) => (
-        <li key={m.departmentId}>
-          <span className="block text-neutral-800">{m.name}</span>
-          <span className="block text-xs text-neutral-500">{m.title}</span>
-        </li>
+    <p className="text-xs text-neutral-500">
+      {row.memberships.map((m, i) => (
+        <span key={m.departmentId}>
+          {i > 0 && ", "}
+          {m.name}
+          {m.title ? ` (${m.title})` : ""}
+        </span>
       ))}
-    </ul>
+    </p>
   );
 }
 
 /**
  * The Staff page list: search plus a status filter over every STAFF account,
- * each row linking to that person's record. Below `md` the position,
- * departments and status fold under the name so nothing scrolls sideways.
+ * each row linking to that person's record. The table is the workers table
+ * from the UI review (#71): role and department fold under the name below
+ * `md`, and the bid / assigned counts below `sm`, so nothing scrolls sideways.
  */
 export function StaffList({ rows }: { rows: StaffRow[] }) {
   const [filter, setFilter] = useState<Filter>("CURRENT");
@@ -139,59 +128,79 @@ export function StaffList({ rows }: { rows: StaffRow[] }) {
           title={rows.length === 0 ? "No staff yet" : "No one matches"}
           description={
             rows.length === 0
-              ? "Staff appear here once a system administrator adds them."
+              ? "Use Add staff to add the first person."
               : "Try another name, or a different status filter."
           }
         />
       ) : (
-        <table className="w-full table-fixed text-left text-sm">
+        <table className="w-full text-sm">
           <caption className="sr-only">Staff, {FILTER_LABEL[filter].toLowerCase()}</caption>
-          <thead className="hidden border-b border-neutral-100 bg-neutral-50 md:table-header-group">
-            <tr className="text-2xs font-bold uppercase tracking-wide text-neutral-600">
-              <th scope="col" className="w-[38%] px-4 py-2.5">Name</th>
-              <th scope="col" className="w-[13%] px-4 py-2.5">Position</th>
-              <th scope="col" className="w-[31%] px-4 py-2.5">Departments</th>
-              <th scope="col" className="w-[18%] px-4 py-2.5">Status</th>
+          <thead>
+            <tr className="border-b border-neutral-200 bg-neutral-50/80 text-left text-xs font-medium text-neutral-500">
+              <th scope="col" className="px-4 py-3">
+                Name
+              </th>
+              <th scope="col" className="hidden px-4 py-3 md:table-cell">
+                Role and department
+              </th>
+              <th scope="col" className="hidden px-4 py-3 text-right sm:table-cell">
+                Bids
+              </th>
+              <th scope="col" className="hidden px-4 py-3 text-right sm:table-cell">
+                Assigned
+              </th>
+              <th scope="col" className="px-4 py-3 text-right">
+                Status
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-neutral-100">
-            {visible.map((row) => (
-              <tr key={row.id} className="align-top transition-colors hover:bg-neutral-50">
-                <td className="px-4 py-3">
-                  <div className="flex items-start gap-3">
-                    <Avatar name={row.name} size="md" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <Link
-                          href={`/admin/workers/${row.id}`}
-                          className="font-semibold text-neutral-900 hover:text-primary-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded-sm"
-                        >
-                          {row.name}
-                        </Link>
-                        {row.isTeamLead && <TeamLeadPill />}
-                      </div>
-                      <p className="truncate text-xs text-neutral-500" title={row.email}>
-                        {row.email}
-                      </p>
-                      <div className="mt-1.5 space-y-1 text-xs md:hidden">
-                        <PositionText position={row.position} full />
-                        <Departments row={row} />
-                        <StaffStatusPill status={row.status} />
+            {visible.map((row) => {
+              const position = positionLabel(row.position);
+              return (
+                <tr key={row.id} className="transition-colors hover:bg-neutral-50/50">
+                  <td className="px-4 py-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Avatar name={row.name} size="md" />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <Link
+                            href={`/admin/workers/${row.id}`}
+                            className="rounded-sm font-semibold leading-tight text-neutral-900 hover:text-primary-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                          >
+                            {row.name}
+                          </Link>
+                          {row.isTeamLead && <TeamLeadPill />}
+                        </div>
+                        <p className="truncate text-xs text-neutral-500" title={row.email}>
+                          {row.email}
+                        </p>
+                        <div className="md:hidden">
+                          <p className="text-xs text-neutral-700">{position ?? "No position"}</p>
+                          <Departments row={row} />
+                        </div>
+                        <p className="text-xs tabular-nums text-neutral-500 sm:hidden">
+                          {row.bidCount} bid{row.bidCount !== 1 ? "s" : ""}, {row.assignedCount} assigned
+                        </p>
                       </div>
                     </div>
-                  </div>
-                </td>
-                <td className="hidden px-4 py-3 md:table-cell">
-                  <PositionText position={row.position} />
-                </td>
-                <td className="hidden px-4 py-3 md:table-cell">
-                  <Departments row={row} />
-                </td>
-                <td className="hidden px-4 py-3 md:table-cell">
-                  <StaffStatusPill status={row.status} />
-                </td>
-              </tr>
-            ))}
+                  </td>
+                  <td className="hidden px-4 py-3 md:table-cell">
+                    <p className={position ? "text-neutral-900" : "text-neutral-500"}>{position ?? "No position"}</p>
+                    <Departments row={row} />
+                  </td>
+                  <td className="hidden px-4 py-3 text-right tabular-nums text-neutral-700 sm:table-cell">
+                    {row.bidCount}
+                  </td>
+                  <td className="hidden px-4 py-3 text-right tabular-nums text-neutral-700 sm:table-cell">
+                    {row.assignedCount}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <StaffStatusPill status={row.status} />
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}

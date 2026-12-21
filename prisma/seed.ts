@@ -87,6 +87,8 @@ async function main() {
         role: Role.STAFF,
         department: "Emergency",
         position: "Registered Nurse",
+        // Their roster title is "Lead RN"; the Team Lead tag says so too.
+        isTeamLead: true,
         hospitalId: hospital.id,
         hireDate: new Date("2016-06-01"),
         seniorityRank: 1,
@@ -104,6 +106,8 @@ async function main() {
         role: Role.STAFF,
         department: "ICU",
         position: "Registered Nurse",
+        // Their roster title is "Lead RN"; the Team Lead tag says so too.
+        isTeamLead: true,
         hospitalId: hospital.id,
         hireDate: new Date("2018-02-12"),
       },

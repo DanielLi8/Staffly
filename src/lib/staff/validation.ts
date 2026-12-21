@@ -19,7 +19,6 @@ export const STAFF_MESSAGES = {
   hireDateInvalid: "Enter a date like 2026-11-02",
   seniorityInvalid: "Use a whole number from 1 (most senior)",
   phoneInvalid: "Use international format, e.g. +14165551234",
-  phoneTaken: "Another person already has this verified number",
   membershipDuplicate: "They're already in this department",
   membershipTitleRequired: "Add a roster title, e.g. RN or Lead RN",
   membershipTitleTooLong: "Keep the roster title under 40 characters",
@@ -55,9 +54,8 @@ export interface StaffFormInput {
   /** `yyyy-MM-dd` or "". */
   hireDate: string;
   seniorityRank: string;
+  /** A changed number is saved unverified; see `updateStaffMember`. */
   phone: string;
-  /** The admin confirmed the number with the person - enables SMS/voice now. */
-  phoneConfirmed: boolean;
   isTeamLead: boolean;
   memberships: MembershipInput[];
 }
@@ -71,7 +69,6 @@ export interface StaffRecord {
   hireDate: Date | null;
   seniorityRank: number | null;
   phone: string | null;
-  phoneConfirmed: boolean;
   isTeamLead: boolean;
   memberships: MembershipInput[];
 }
@@ -169,7 +166,6 @@ export function validateStaffInput(
       hireDate,
       seniorityRank,
       phone,
-      phoneConfirmed: Boolean(phone) && input.phoneConfirmed,
       isTeamLead: input.isTeamLead,
       memberships,
     },

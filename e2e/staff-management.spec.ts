@@ -1,10 +1,10 @@
 import { test, expect, type Browser, type Page } from "@playwright/test";
 
 /**
- * The Staff page (/admin/workers): editing a person's position and department
- * memberships (any ADMIN), and adding / deactivating / reactivating an account
- * (only an admin `canManageStaffAccounts` allows - the server must run with
- * STAFF_ACCOUNT_MANAGERS including admin@staffly.com, as CI does).
+ * The Staff page (/admin/workers), as any ADMIN: editing a person's position
+ * and department memberships; adding a new hire, who sets a password from
+ * their one-time link and signs in; deactivating, which ends their session
+ * and reopens their upcoming shifts; reactivating.
  */
 
 const ADMIN = { email: "admin@staffly.com", password: "admin123" };
@@ -32,7 +32,7 @@ test("an admin edits a staff member's position and department membership", async
   await admin.goto("/admin/workers");
   await expect(admin.getByRole("heading", { name: "Staff", level: 1 })).toBeVisible();
   const priyaRow = staffRow(admin, "Priya Sharma");
-  await expect(priyaRow.locator('abbr[title="Registered Nurse"]')).toHaveText("RN");
+  await expect(priyaRow).toContainText("Registered Nurse");
   await expect(priyaRow).toContainText("Intensive Care Unit");
   await priyaRow.getByRole("link", { name: "Priya Sharma" }).click();
   await admin.waitForURL(/\/admin\/workers\/(?!new)[^/]+$/);
@@ -54,7 +54,7 @@ test("an admin edits a staff member's position and department membership", async
   await expect(admin.getByLabel("Roster title in Medical/Surgical")).toHaveValue("Float RPN");
   await expect(admin.getByLabel("Roster title in Intensive Care Unit")).toHaveValue("Charge RPN");
   await admin.goto("/admin/workers");
-  await expect(staffRow(admin, "Priya Sharma").locator('abbr[title="Registered Practical Nurse"]')).toHaveText("RPN");
+  await expect(staffRow(admin, "Priya Sharma")).toContainText("Registered Practical Nurse");
   await expect(staffRow(admin, "Priya Sharma")).toContainText("Float RPN");
 
   // A bad roster title is refused inline, never saved.
@@ -75,8 +75,10 @@ test("an admin edits a staff member's position and department membership", async
   await expect(admin.getByLabel("Roster title in Medical/Surgical")).toHaveCount(0);
 });
 
-test("a staff account manager adds, deactivates and reactivates a new hire", async ({ browser }) => {
-  test.setTimeout(90_000);
+test("an admin adds a new hire, who sets a password and signs in; deactivating ends their session", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
   const admin = await signIn(browser, "Admin", ADMIN);
   const stamp = Date.now();
   const email = `e2e.newhire.${stamp}@staffly.test`;
@@ -93,10 +95,14 @@ test("a staff account manager adds, deactivates and reactivates a new hire", asy
   await expect(admin.getByLabel("Roster title in Emergency Department")).toHaveValue("PSW");
   await admin.getByRole("button", { name: "Add staff member" }).click();
 
-  await admin.waitForURL(/\/admin\/workers\/(?!new)[^/?]+\?added=1$/);
-  await expect(admin.getByText(`${name} was added.`)).toBeVisible();
+  await expect(admin.getByText(`${name} was added`)).toBeVisible();
+  const link = await admin.getByLabel("Set-password link").inputValue();
+  expect(link).toMatch(/\/set-password\?token=[\w-]{40,}$/);
+  await admin.getByRole("link", { name: "Open their record" }).click();
+  await admin.waitForURL(/\/admin\/workers\/(?!new)[^/]+$/);
+  const recordUrl = admin.url();
   const account = admin.getByRole("region", { name: "Account" });
-  await expect(account).toContainText("Pending");
+  await expect(account).toContainText("haven't set a password yet");
 
   // The same email again is a typed, inline failure.
   await admin.goto("/admin/workers/new");
@@ -105,27 +111,49 @@ test("a staff account manager adds, deactivates and reactivates a new hire", asy
   await admin.getByLabel("Position").selectOption({ label: "Personal Support Worker (PSW)" });
   await admin.getByRole("button", { name: "Add staff member" }).click();
   await expect(admin.getByText("Someone already has this email")).toBeVisible();
-  await admin.goBack();
-  await admin.goBack();
 
-  // Deactivate: no upcoming shifts, so it goes through.
+  // The new hire opens their link, sets a password, and signs in with it.
+  const hireContext = await browser.newContext();
+  const hire = await hireContext.newPage();
+  await hire.goto(link);
+  await expect(hire.getByText(`Welcome, ${name}`)).toBeVisible();
+  await hire.getByLabel("New password").fill("new hire password");
+  await hire.getByLabel("Type it again").fill("new hire password");
+  await hire.getByRole("button", { name: "Set password" }).click();
+  await expect(hire.getByText("Your password is set")).toBeVisible();
+  // The link is spent.
+  await hire.goto(link);
+  await expect(hire.getByText("This link doesn't work anymore")).toBeVisible();
+  await hire.goto("/login");
+  await hire.getByRole("radio", { name: "Staff" }).click();
+  await hire.fill('input[id="email"]', email);
+  await hire.fill('input[id="password"]', "new hire password");
+  await hire.getByRole("button", { name: "Sign In to Portal" }).click();
+  await hire.waitForURL("**/worker**");
+
+  // Deactivate: their open session stops working on the next request.
+  await admin.goto(recordUrl);
+  await expect(account).toContainText("Active");
   await admin.getByRole("button", { name: "Deactivate…" }).click();
   const dialog = admin.getByRole("dialog", { name: `Deactivate ${name}?` });
   await dialog.getByLabel("Reason").selectOption("End of contract");
   await dialog.getByRole("button", { name: "Deactivate" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(account).toContainText("Deactivated");
-  await expect(account).toContainText("End of contract");
+  await expect(account.getByRole("status")).toContainText("Deactivated");
+  await hire.goto("/worker");
+  await hire.waitForURL("**/login**");
 
   await admin.goto("/admin/workers");
   await expect(staffRow(admin, name)).toHaveCount(0);
   await admin.getByRole("button", { name: /^Deactivated/ }).click();
   await staffRow(admin, name).getByRole("link", { name }).click();
+  await expect(account).toContainText("End of contract");
   await admin.getByRole("button", { name: "Reactivate" }).click();
-  await expect(account).toContainText("Pending");
+  await expect(account).toContainText("Active");
+  await hireContext.close();
 });
 
-test("deactivation is refused while the person still has an upcoming shift", async ({ browser }) => {
+test("deactivating someone reopens their upcoming shift for bidding", async ({ browser }) => {
   test.setTimeout(120_000);
   const admin = await signIn(browser, "Admin", ADMIN);
 
@@ -134,7 +162,7 @@ test("deactivation is refused while the person still has an upcoming shift", asy
   await admin.selectOption("#departmentId", { label: "Emergency Department (ER)" });
   await admin.selectOption("#roleNeeded", "Personal Support Worker (PSW)");
   await admin.fill("#unit", "4B");
-  await admin.fill("#location", "E2E staff page - deactivation block");
+  await admin.fill("#location", "E2E staff page - deactivation reopens");
   await admin.getByRole("button", { name: "Submit Shift" }).click();
   await admin.waitForURL(/\/admin\/shifts\/(?!new)[^/]+$/);
   const shiftUrl = admin.url();
@@ -154,16 +182,27 @@ test("deactivation is refused while the person still has an upcoming shift", asy
   await admin.goto("/admin/workers");
   await staffRow(admin, "Thomas Nguyen").getByRole("link", { name: "Thomas Nguyen" }).click();
   await expect(admin.getByRole("heading", { name: "Thomas Nguyen", level: 1 })).toBeVisible();
+  const recordUrl = admin.url();
   await admin.getByRole("button", { name: "Deactivate…" }).click();
   const dialog = admin.getByRole("dialog", { name: "Deactivate Thomas Nguyen?" });
-  await expect(dialog.getByRole("alert")).toContainText(/still has \d+ upcoming shifts?/);
-  await expect(dialog.getByRole("link", { name: /.+/ }).first()).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Deactivate" })).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Close" }).last().click();
+  await expect(dialog).toContainText(/upcoming shifts? reopens? for bidding/);
+  await dialog.getByRole("button", { name: "Deactivate" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(admin.getByRole("region", { name: "Account" })).toContainText("Active");
+  const summary = admin.getByRole("region", { name: "Account" }).getByRole("status");
+  await expect(summary).toContainText("open for bidding again");
 
-  // Leave no assigned shift behind for other specs.
+  // The shift is open again, unassigned, and its activity says why.
+  await admin.goto(shiftUrl);
+  await expect(admin.getByText("OPEN", { exact: true }).first()).toBeVisible();
+  await expect(admin.getByText(/Reopened for bidding: Thomas Nguyen was deactivated/)).toBeVisible();
+  // Thomas's session is over.
+  await thomas.goto("/worker");
+  await thomas.waitForURL("**/login**");
+
+  // Restore the seed for other specs: Thomas active, no stray open shift.
+  await admin.goto(recordUrl);
+  await admin.getByRole("button", { name: "Reactivate" }).click();
+  await expect(admin.getByRole("button", { name: "Deactivate…" })).toBeVisible();
   await admin.goto(shiftUrl);
   await admin.getByRole("button", { name: "Cancel Shift" }).click();
   await admin.getByRole("button", { name: "Yes, Cancel" }).click();
