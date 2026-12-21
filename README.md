@@ -52,6 +52,8 @@ pnpm prisma migrate dev
 pnpm prisma db seed
 ```
 
+The seed regenerates the Prisma client before it runs (`pnpm db:seed` does the same), so it works even when `pnpm install` skipped the `postinstall` generate or the schema changed since.
+
 ### 4. Run the app
 
 ```bash
