@@ -334,6 +334,7 @@ export async function createShiftSwapRequest(rawInput: unknown): Promise<CreateS
     requesterName: requester?.name ?? "A colleague",
     kind,
     shiftDateLabel: hospitalDateTime(giveShift.startsAt),
+    receiveShiftDateLabel: receiveShift ? hospitalDateTime(receiveShift.startsAt) : null,
   });
 
   revalidatePath("/worker/schedule");
@@ -432,6 +433,7 @@ export async function acceptShiftSwapRequest(requestId: string): Promise<Respond
   await notifyRequesterOfShiftSwapAccepted({
     requesterId: request.requesterId,
     targetName: targetUser?.name ?? "Your colleague",
+    kind: request.kind,
     shiftDateLabel,
   });
   await notifyAdminsOfShiftSwapPendingApproval({
@@ -463,6 +465,7 @@ export async function rejectShiftSwapRequest(requestId: string): Promise<Respond
   await notifyRequesterOfShiftSwapRejected({
     requesterId: request.requesterId,
     targetName: targetUser?.name ?? "Your colleague",
+    kind: request.kind,
     shiftDateLabel: hospitalDateTime(request.giveShift.startsAt),
   });
 
