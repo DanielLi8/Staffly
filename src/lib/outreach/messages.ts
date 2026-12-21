@@ -9,6 +9,7 @@
 import { hospitalDateTime, hospitalTime } from "@/lib/timezone";
 import { SMS_SINGLE_SEGMENT, gsm7Septets, toGsm7, truncateGsm7 } from "./gsm7";
 import type { OutreachShift } from "./types";
+import { roleAbbreviation } from "@/lib/shifts/roles";
 
 /**
  * "Mon, Nov 2, 7:00 AM-7:00 PM". `separator` sits between the two times: a
@@ -24,11 +25,6 @@ export function formatShiftWhen(
   return `${day}, ${start}${separator}${end}`;
 }
 
-/** "Registered Nurse (RN)" -> "RN"; null when the role has no abbreviation. */
-function roleAbbreviation(role: string): string | null {
-  const match = role.match(/\(([^()]{1,8})\)\s*$/);
-  return match ? match[1].trim() : null;
-}
 
 /** Fit `fields` into `build` within one segment by shrinking them in steps. */
 function fitOneSegment<K extends string>(

@@ -5,14 +5,12 @@
  * (`src/lib/outreach/accept.ts`) with one definition of "qualified."
  *
  * `Shift.roleNeeded` and `User.position` are both free-text fields filled in
- * independently (a fixed dropdown for the former - see `ROLES` in
- * `src/features/shifts/shift-form.tsx` - versus whatever was seeded/entered
- * for the latter), so they don't share one vocabulary today: roleNeeded
- * spells out an abbreviation in parentheses ("Registered Nurse (RN)") where
- * position doesn't ("Registered Nurse"). Rather than a hardcoded per-value
- * lookup table, normalization strips that trailing parenthetical plus
- * case/whitespace differences, which resolves the one documented mismatch
- * generally instead of enumerating every pair.
+ * independently (a fixed dropdown for the former - see `SHIFT_ROLES` in
+ * `src/lib/shifts/roles.ts` - versus whatever was seeded/entered for the
+ * latter). Both now use the plain name ("Registered Nurse"), but older data
+ * and hand-typed positions may still carry a trailing "(RN)" or differ in
+ * case/spacing, so normalization strips those rather than trusting the two
+ * fields to agree byte for byte.
  *
  * A staff member's Lead RN / Team Lead tag (`User.isTeamLead`) never factors
  * into this comparison - it is an orthogonal attribute layered on top of

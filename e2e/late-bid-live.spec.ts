@@ -60,7 +60,7 @@ test.describe("Late bids reach an open admin shift page live", () => {
     const admin = await signIn(browser, "Admin", ADMIN);
     await admin.goto("/admin/shifts/new");
     await admin.selectOption("#departmentId", { label: "Emergency Department (ER)" });
-    await admin.selectOption("#roleNeeded", "Registered Nurse (RN)");
+    await admin.selectOption("#roleNeeded", "Registered Nurse");
     await admin.fill("#unit", "4B");
     await admin.fill("#location", "E2E late bid - Nurse Station 2");
     await admin.getByRole("button", { name: "Submit Shift" }).click();

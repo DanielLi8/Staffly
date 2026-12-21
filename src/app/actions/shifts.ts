@@ -14,11 +14,12 @@ import { formatShiftRange } from "@/lib/utils";
 import { guardedTransaction, Rollback } from "@/lib/db-guard";
 import { describeShiftConflict } from "@/lib/shifts/conflict";
 import { canCancelShift } from "@/lib/shift-status";
+import { canonicalRoleLabel } from "@/lib/shifts/roles";
 
 const createShiftSchema = z.object({
   unit: z.string().min(1, "Unit is required"),
   departmentId: z.string().min(1, "Department is required"),
-  roleNeeded: z.string().min(1, "Role is required"),
+  roleNeeded: z.string().transform(canonicalRoleLabel).pipe(z.string().min(1, "Role is required")),
   location: z.string().min(1, "Location is required"),
   startsAt: z.coerce.date({
     required_error: "Start time is required",

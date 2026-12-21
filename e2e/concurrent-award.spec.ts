@@ -52,7 +52,7 @@ test.describe("Two admins award one shift at once", () => {
         title: "Emergency Department (ER) – Registered Nurse",
         unit: "4B",
         departmentId: er.id,
-        roleNeeded: "Registered Nurse (RN)",
+        roleNeeded: "Registered Nurse",
         location: "E2E concurrent award",
         startsAt,
         endsAt: new Date(startsAt.getTime() + 12 * HOUR),
