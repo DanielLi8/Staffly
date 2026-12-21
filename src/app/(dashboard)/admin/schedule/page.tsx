@@ -185,10 +185,20 @@ async function DepartmentMode({
         <LocationScheduleMonthHeatmap
           days={days}
           rows={result.rows}
+          today={result.today}
+          openByDay={result.openByDay}
+          needs={result.needs}
           dayHref={(d) => scheduleHref({ type: "department", id: departmentId }, d, "day")}
         />
       ) : (
-        <LocationScheduleGrid days={days} rows={result.rows} linkHref={(shift) => `/admin/shifts/${shift.id}`} />
+        <LocationScheduleGrid
+          days={days}
+          rows={result.rows}
+          today={result.today}
+          openByDay={result.openByDay}
+          needs={result.needs}
+          linkHref={(shift) => `/admin/shifts/${shift.id}`}
+        />
       )}
     </div>
   );
