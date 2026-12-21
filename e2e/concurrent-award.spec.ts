@@ -46,7 +46,9 @@ test.describe("Two admins award one shift at once", () => {
       prisma.user.findUniqueOrThrow({ where: { email: "worker3@staffly.com" } }),
       prisma.department.findUniqueOrThrow({ where: { code: "ER" } }),
     ]);
-    const startsAt = new Date(Date.now() + 30 * HOUR);
+    // Well past the seeded schedules: an award onto a shift that overlaps or
+    // sits right after a bidder's seeded shift stops for a rest warning first.
+    const startsAt = new Date(Date.now() + 60 * 24 * HOUR);
     const shift = await prisma.shift.create({
       data: {
         title: "Emergency Department (ER) – Registered Nurse",
