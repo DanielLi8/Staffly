@@ -35,7 +35,7 @@ export interface TemplatePreset {
 
 /**
  * The default templates every department gets. Mirrored by the SQL backfill in
- * `prisma/migrations/20261220000000_add_shift_templates_staffing_targets`;
+ * `prisma/migrations/20261026000000_add_shift_templates_staffing_targets`;
  * the seed upserts from this list.
  */
 export const TEMPLATE_PRESETS: readonly TemplatePreset[] = [
