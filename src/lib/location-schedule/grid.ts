@@ -15,7 +15,12 @@ export interface GridShift {
   endsAt: Date;
   unit: string;
   roleNeeded: string;
-  status: "OPEN" | "ASSIGNED" | "CLOSED" | "CANCELLED";
+  /**
+   * `ShiftStatus`, kept a plain string so a status added later (a sick call)
+   * still type-checks; what counts as scheduled is decided once, by
+   * `shiftCountKind` in `src/lib/staffing/needs.ts`.
+   */
+  status: string;
   assignedWorkerId: string | null;
 }
 
@@ -67,4 +72,14 @@ export function buildLocationScheduleGrid(
 
     return { member, cellsByDay };
   });
+}
+
+/** Open (posted, unfilled) shifts by the hospital day they start, each list by start time. */
+export function openShiftsByDay(shifts: GridShift[], days: Date[]): Map<string, GridShift[]> {
+  const byDay = new Map<string, GridShift[]>(days.map((d) => [hospitalDate(d), []]));
+  for (const shift of [...shifts].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())) {
+    if (shift.status !== "OPEN" || shift.assignedWorkerId) continue;
+    byDay.get(hospitalDate(shift.startsAt))?.push(shift);
+  }
+  return byDay;
 }
