@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { Bell } from "lucide-react";
 import { cn, formatRelative } from "@/lib/utils";
 import type { NotificationWithShift } from "@/types";
+import { newShiftNotificationView } from "@/lib/new-shift-notification";
 import Link from "next/link";
 
 export function NotificationBell() {
@@ -153,11 +154,19 @@ function NotificationItem({
   notification: NotificationWithShift;
   onClose: () => void;
 }) {
-  const href = hrefForNotification(notification);
+  // A callout notification follows its shift: once filled, cancelled or over
+  // it stops offering the shift, says what happened instead, and links to the
+  // open-shift list (or, for the winner, their schedule) rather than a bid page
+  // that can no longer take a bid.
+  const stale =
+    notification.type === "NEW_SHIFT" && notification.shift
+      ? newShiftNotificationView(notification.shift)
+      : null;
+  const closed = stale && !stale.open ? stale : null;
 
   return (
     <Link
-      href={href}
+      href={closed ? (notification.shift?.assignedToViewer ? "/worker/schedule" : "/worker/shifts") : hrefForNotification(notification)}
       onClick={onClose}
       className={cn(
         "block px-4 py-3 hover:bg-neutral-50 transition-colors",
@@ -168,9 +177,15 @@ function NotificationItem({
         {!notification.read && (
           <span className="mt-1.5 w-2 h-2 rounded-full bg-primary-500 flex-shrink-0" aria-hidden="true" />
         )}
-        <div className={cn("flex-1", notification.read && "pl-4")}>
-          <p className="text-sm font-medium text-neutral-800">{notification.title}</p>
-          <p className="text-xs text-neutral-500 mt-0.5 line-clamp-2">{notification.message}</p>
+        <div className={cn("flex-1 min-w-0", notification.read && "pl-4")}>
+          <p className="text-sm font-medium text-neutral-800">{closed ? closed.title : notification.title}</p>
+          {closed ? (
+            <p className="text-xs text-neutral-500 mt-0.5 line-clamp-2">
+              {notification.shift?.title}. {closed.note}
+            </p>
+          ) : (
+            <p className="text-xs text-neutral-500 mt-0.5 line-clamp-2">{notification.message}</p>
+          )}
           <p className="text-xs text-neutral-500 mt-1">{formatRelative(notification.createdAt)}</p>
         </div>
       </div>

@@ -32,7 +32,8 @@ export type BidWithWorker = ShiftBid & {
 };
 
 export type NotificationWithShift = Notification & {
-  shift?: Pick<Shift, "id" | "title"> | null;
+  /** Live state of the linked shift, as `GET /api/notifications` sends it. */
+  shift?: (Pick<Shift, "id" | "title" | "status" | "endsAt"> & { assignedToViewer: boolean }) | null;
 };
 
 export type ActivityWithActor = ShiftActivity & {
