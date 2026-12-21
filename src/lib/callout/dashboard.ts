@@ -13,18 +13,14 @@ import type {
   CampaignStatus,
   ShiftStatus,
 } from "@prisma/client";
-import { startOfWeek, endOfWeek } from "date-fns";
 import { db } from "@/lib/db";
 import { rankBySeniority } from "@/lib/seniority";
 import { isChannelShown } from "@/lib/outreach";
 import { buildTierRoster, tierReach, TIERS, type Tier } from "./tiers";
 import { loadTierCandidates, tierEnteredAt, windowMinutesForTier } from "./campaign";
 import { bidAcceptance, type BidAcceptance } from "@/lib/shifts/bid-window";
-import {
-  projectOvertime,
-  DEFAULT_WEEK_STARTS_ON,
-  type OvertimeProjection,
-} from "./overtime";
+import type { WorkloadCheck } from "@/lib/schedule-rules";
+import { checkWorkloads, type WorkloadShift } from "@/lib/shifts/workload";
 
 export interface ChannelAttempt {
   channel: Channel;
@@ -68,7 +64,8 @@ export interface DashboardBidder {
   createdAt: Date;
   /** 1-based position in the seniority ranking of bidders. */
   seniorityPosition: number;
-  overtime: OvertimeProjection;
+  /** Rest and hours if this bidder is awarded the shift (`checkWorkloads`). */
+  workload: WorkloadCheck;
 }
 
 export interface TierSummary {
@@ -143,6 +140,7 @@ export async function loadFillDashboard(
       endsAt: true,
       departmentId: true,
       roleNeeded: true,
+      hospitalId: true,
       campaign: true,
       bids: {
         include: {
@@ -229,8 +227,8 @@ export async function loadFillDashboard(
     windowMinutes: campaign ? windowMinutesForTier(campaign, tier) : 0,
   }));
 
-  /* --- bidders: seniority order + overtime projection -------------------- */
-  const bidders = await buildBidderRows(shift);
+  /* --- bidders: seniority order + rest and hours ------------------------- */
+  const bidders = await buildBidderRows(shift, now);
 
   const startedAt = campaign?.startedAt ?? null;
   const filledAt = campaign?.filledAt ?? null;
@@ -279,15 +277,13 @@ function legacyChannelDecline(channels: ChannelAttempt[]): StaffDecline | null {
 }
 
 /**
- * Rank the bidders by seniority (the awarding order) and flag whoever would go
- * into overtime if awarded. One query fetches every bidder's other ASSIGNED
- * shifts that start inside the target shift's work week.
+ * Rank the bidders by seniority (the awarding order) and run the
+ * rest-and-hours check (`checkWorkloads`) for each: pay-period hours if
+ * awarded, straight time vs overtime, and any short-turnaround or overtime
+ * warning the award would raise - the same check `assignWorker` re-runs.
  */
 async function buildBidderRows(
-  shift: {
-    id: string;
-    startsAt: Date;
-    endsAt: Date;
+  shift: WorkloadShift & {
     bids: {
       id: string;
       workerId: string;
@@ -304,30 +300,18 @@ async function buildBidderRows(
         hireDate: Date | null;
       };
     }[];
-  }
+  },
+  now: Date
 ): Promise<DashboardBidder[]> {
   if (shift.bids.length === 0) return [];
 
-  const weekStart = startOfWeek(shift.startsAt, { weekStartsOn: DEFAULT_WEEK_STARTS_ON });
-  const weekEnd = endOfWeek(shift.startsAt, { weekStartsOn: DEFAULT_WEEK_STARTS_ON });
-
-  const assigned = await db.shift.findMany({
-    where: {
-      status: "ASSIGNED",
-      assignedWorkerId: { in: shift.bids.map((b) => b.workerId) },
-      startsAt: { gte: weekStart, lte: weekEnd },
-      id: { not: shift.id },
-    },
-    select: { id: true, assignedWorkerId: true, startsAt: true, endsAt: true },
-  });
-
-  const assignedByWorker = new Map<string, { id: string; startsAt: Date; endsAt: Date }[]>();
-  for (const s of assigned) {
-    if (!s.assignedWorkerId) continue;
-    const list = assignedByWorker.get(s.assignedWorkerId) ?? [];
-    list.push({ id: s.id, startsAt: s.startsAt, endsAt: s.endsAt });
-    assignedByWorker.set(s.assignedWorkerId, list);
-  }
+  const workloads = await checkWorkloads(
+    db,
+    shift,
+    shift.bids.map((b) => ({ userId: b.workerId, position: b.worker.position })),
+    "AWARD",
+    now
+  );
 
   // Seniority is the awarding order, so it is the order the dashboard shows.
   const ranked = rankBySeniority(shift.bids.map((b) => b.worker));
@@ -349,11 +333,8 @@ async function buildBidderRows(
       status: bid.status,
       createdAt: bid.createdAt,
       seniorityPosition: index + 1,
-      overtime: projectOvertime({
-        targetShift: { id: shift.id, startsAt: shift.startsAt, endsAt: shift.endsAt },
-        assignedShifts: assignedByWorker.get(bid.workerId) ?? [],
-      }),
+      workload: workloads.get(bid.workerId)!,
     }));
 }
 
-export type { OvertimeProjection };
+

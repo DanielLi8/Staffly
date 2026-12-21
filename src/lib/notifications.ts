@@ -181,8 +181,11 @@ export async function notifyWorkersOfAssignment(opts: {
   shift: Shift;
   selectedWorkerId: string;
   allBidderIds: string[];
+  /** Rest/hours warnings the admin confirmed for the selected worker (`assignWorker`). */
+  selectedWarnings?: string[];
 }): Promise<void> {
-  const { shift, selectedWorkerId, allBidderIds } = opts;
+  const { shift, selectedWorkerId, allBidderIds, selectedWarnings = [] } = opts;
+  const heads = selectedWarnings.length > 0 ? ` Heads up: ${selectedWarnings.join("; ")}.` : "";
   const shiftDate = hospitalDateTime(shift.startsAt);
 
   const workers = await db.user.findMany({
@@ -200,7 +203,7 @@ export async function notifyWorkersOfAssignment(opts: {
           type: selected ? "BID_SELECTED" : "BID_NOT_SELECTED",
           title: selected ? "You've Been Assigned!" : "Shift Filled",
           message: selected
-            ? `You were selected for ${shift.title} on ${shiftDate}.`
+            ? `You were selected for ${shift.title} on ${shiftDate}.${heads}`
             : `Another worker was selected for ${shift.title}.`,
           shiftId: shift.id,
         },

@@ -14,6 +14,8 @@ import { formatShiftRange } from "@/lib/utils";
 import { guardedTransaction, Rollback } from "@/lib/db-guard";
 import { describeShiftConflict } from "@/lib/shifts/conflict";
 import { canCancelShift } from "@/lib/shift-status";
+import { confirmedWarningsNote, unconfirmedWarnings, type WorkloadIssue } from "@/lib/schedule-rules";
+import { checkWorkload, lockSchedules, workloadShiftSelect } from "@/lib/shifts/workload";
 
 const createShiftSchema = z.object({
   unit: z.string().min(1, "Unit is required"),
@@ -134,7 +136,23 @@ export async function createShift(rawInput: unknown): Promise<CreateShiftFailure
   redirect(`/admin/shifts/${shift.id}`);
 }
 
-export type AssignWorkerResult = { ok: true } | { ok: false; error: string };
+export type AssignWorkerResult =
+  | { ok: true }
+  /**
+   * `warnings` set: nothing was saved because the award would give the worker
+   * a short turnaround or push their pay-period hours over the line, and the
+   * admin had not confirmed exactly these warnings. Show them and resend with
+   * their `key`s to award anyway.
+   */
+  | { ok: false; error: string; warnings?: WorkloadIssue[] };
+
+type AwardRollback =
+  | { kind: "SHIFT" }
+  | { kind: "BID" }
+  | { kind: "BLOCKED"; issues: WorkloadIssue[] }
+  | { kind: "WARNINGS"; warnings: WorkloadIssue[] };
+
+const confirmedWarningsSchema = z.array(z.string().max(1000)).max(20);
 
 /**
  * Award a shift to one of its bidders.
@@ -147,57 +165,88 @@ export type AssignWorkerResult = { ok: true } | { ok: false; error: string };
  * "This shift was just awarded to Maria Santos by James Okafor." Nobody is
  * notified until the winning transaction has committed.
  *
+ * Rest and hours (`checkWorkload`): the worker's schedule is locked first, so
+ * the check sees every other award to them that committed before this one. A
+ * true overlap refuses the award. A short turnaround or reaching the
+ * pay-period overtime line refuses it only until the admin confirms those
+ * exact warnings (`confirmedWarnings`, the warnings' keys); the confirmed
+ * warnings go into the activity log and the worker's notification.
+ *
  * Failures are returned, never thrown: a thrown Server Action error renders as
  * an opaque digest in production (issue #7).
  */
-export async function assignWorker(shiftId: string, workerId: string): Promise<AssignWorkerResult> {
+export async function assignWorker(
+  shiftId: string,
+  workerId: string,
+  confirmedWarnings: string[] = []
+): Promise<AssignWorkerResult> {
   const session = await requireAuth("ADMIN");
+  const confirmed = confirmedWarningsSchema.safeParse(confirmedWarnings);
+  if (!confirmed.success) return { ok: false, error: "Something went wrong. Refresh the page and try again." };
 
-  const outcome = await guardedTransaction<Shift & { bids: { workerId: string }[] }, "SHIFT" | "BID">(
-    async (tx) => {
-      const won = await tx.shift.updateMany({
-        where: { id: shiftId, status: "OPEN" },
-        data: { status: "ASSIGNED", assignedWorkerId: workerId, version: { increment: 1 } },
-      });
-      if (won.count !== 1) throw new Rollback("SHIFT");
+  const outcome = await guardedTransaction<
+    { shift: Shift & { bids: { workerId: string }[] }; warnings: WorkloadIssue[] },
+    AwardRollback
+  >(async (tx) => {
+    await lockSchedules(tx, [workerId]);
 
-      const picked = await tx.shiftBid.updateMany({
-        where: { shiftId, workerId, status: "PENDING" },
-        data: { status: "SELECTED" },
-      });
-      if (picked.count !== 1) throw new Rollback("BID");
+    const won = await tx.shift.updateMany({
+      where: { id: shiftId, status: "OPEN" },
+      data: { status: "ASSIGNED", assignedWorkerId: workerId, version: { increment: 1 } },
+    });
+    if (won.count !== 1) throw new Rollback<AwardRollback>({ kind: "SHIFT" });
 
-      await tx.shiftBid.updateMany({
-        where: { shiftId, workerId: { not: workerId } },
-        data: { status: "NOT_SELECTED" },
-      });
-      const worker = await tx.user.findUnique({ where: { id: workerId }, select: { name: true } });
-      await tx.shiftActivity.create({
-        data: {
-          shiftId,
-          actorId: session.user.id,
-          action: "WORKER_ASSIGNED",
-          details: `Assigned to ${worker?.name ?? "a worker"}.`,
-        },
-      });
-      // Read back inside the transaction: the bidder set is exactly the one
-      // this award closed out (a concurrent bid either landed before the
-      // update above, and was marked NOT_SELECTED, or is refused by submitBid).
-      return tx.shift.findUniqueOrThrow({
-        where: { id: shiftId },
-        include: { bids: { select: { workerId: true } } },
-      });
+    const picked = await tx.shiftBid.updateMany({
+      where: { shiftId, workerId, status: "PENDING" },
+      data: { status: "SELECTED" },
+    });
+    if (picked.count !== 1) throw new Rollback<AwardRollback>({ kind: "BID" });
+
+    const worker = await tx.user.findUnique({ where: { id: workerId }, select: { name: true, position: true } });
+    const target = await tx.shift.findUniqueOrThrow({ where: { id: shiftId }, select: workloadShiftSelect });
+    const check = await checkWorkload(tx, target, { userId: workerId, position: worker?.position ?? null }, "AWARD");
+    if (check.blocks.length > 0) throw new Rollback<AwardRollback>({ kind: "BLOCKED", issues: check.blocks });
+    if (unconfirmedWarnings(check, confirmed.data).length > 0) {
+      throw new Rollback<AwardRollback>({ kind: "WARNINGS", warnings: check.warnings });
     }
-  );
+
+    await tx.shiftBid.updateMany({
+      where: { shiftId, workerId: { not: workerId } },
+      data: { status: "NOT_SELECTED" },
+    });
+    await tx.shiftActivity.create({
+      data: {
+        shiftId,
+        actorId: session.user.id,
+        action: "WORKER_ASSIGNED",
+        details: `Assigned to ${worker?.name ?? "a worker"}.${confirmedWarningsNote(check.warnings)}`,
+      },
+    });
+    // Read back inside the transaction: the bidder set is exactly the one
+    // this award closed out (a concurrent bid either landed before the
+    // update above, and was marked NOT_SELECTED, or is refused by submitBid).
+    const shift = await tx.shift.findUniqueOrThrow({
+      where: { id: shiftId },
+      include: { bids: { select: { workerId: true } } },
+    });
+    return { shift, warnings: check.warnings };
+  });
 
   if (!outcome.ok) {
-    if (outcome.result === "BID") {
+    const failure = outcome.result;
+    if (failure.kind === "BID") {
       const worker = await db.user.findUnique({ where: { id: workerId }, select: { name: true } });
       return { ok: false, error: `${worker?.name ?? "This worker"} just withdrew their bid, so they can't be awarded this shift.` };
     }
+    if (failure.kind === "BLOCKED") {
+      return { ok: false, error: `Can't award this shift: ${failure.issues.map((i) => i.message).join("; ")}.` };
+    }
+    if (failure.kind === "WARNINGS") {
+      return { ok: false, error: "Check these warnings before awarding.", warnings: failure.warnings };
+    }
     return { ok: false, error: await describeShiftConflict(shiftId) };
   }
-  const shift = outcome.value;
+  const { shift, warnings } = outcome.value;
 
   // The shift is filled, so the cascade must stop widening immediately.
   await markCampaignFilled(shiftId, { actorId: session.user.id });
@@ -206,6 +255,7 @@ export async function assignWorker(shiftId: string, workerId: string): Promise<A
     shift,
     selectedWorkerId: workerId,
     allBidderIds: shift.bids.map((b) => b.workerId),
+    selectedWarnings: warnings.map((w) => w.message),
   });
 
   revalidatePath(`/admin/shifts/${shiftId}`);

@@ -6,8 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn, formatRelative } from "@/lib/utils";
 import { assignWorker } from "@/app/actions/shifts";
-import { CheckCircle, TimerReset } from "lucide-react";
+import { CheckCircle } from "lucide-react";
 import type { DashboardBidder } from "@/lib/callout/dashboard";
+import type { WorkloadIssue } from "@/lib/schedule-rules/workload";
+import { PayPeriodHours, WorkloadIssues } from "@/features/workload/workload-notice";
 
 interface BidderListProps {
   shiftId: string;
@@ -71,6 +73,11 @@ function useArrivedBids(bidders: DashboardBidder[]) {
 export function BidderList({ shiftId, bidders, shiftOpen }: BidderListProps) {
   const [error, setError] = useState("");
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  /**
+   * Warnings the server returned at award time that differ from what this
+   * page showed (the worker's schedule changed since it loaded), by worker.
+   */
+  const [freshWarnings, setFreshWarnings] = useState<Record<string, WorkloadIssue[]>>({});
   const [isPending, startTransition] = useTransition();
   const { isNew, announcement } = useArrivedBids(bidders);
 
@@ -95,7 +102,12 @@ export function BidderList({ shiftId, bidders, shiftOpen }: BidderListProps) {
     );
   }
 
-  function handleAssign(workerId: string) {
+  function warningsFor(bidder: DashboardBidder): WorkloadIssue[] {
+    return freshWarnings[bidder.workerId] ?? bidder.workload.warnings;
+  }
+
+  function handleAssign(bidder: DashboardBidder) {
+    const { workerId } = bidder;
     if (confirmId !== workerId) {
       setConfirmId(workerId);
       return;
@@ -103,11 +115,18 @@ export function BidderList({ shiftId, bidders, shiftOpen }: BidderListProps) {
     setError("");
     startTransition(async () => {
       try {
-        const result = await assignWorker(shiftId, workerId);
-        if (!result.ok) {
-          setError(result.error);
-          setConfirmId(null);
+        const confirmed = warningsFor(bidder).map((w) => w.key);
+        const result = await assignWorker(shiftId, workerId, confirmed);
+        if (result.ok) return;
+        if (result.warnings) {
+          // The schedule changed since the page loaded: show what the server
+          // sees now and keep the confirm open so the admin can decide again.
+          setFreshWarnings((prev) => ({ ...prev, [workerId]: result.warnings! }));
+          setError(`${bidder.name}'s schedule changed. Check the warnings again before awarding.`);
+          return;
         }
+        setError(result.error);
+        setConfirmId(null);
       } catch (err: unknown) {
         setError(err instanceof Error ? err.message : "Failed to assign worker.");
         setConfirmId(null);
@@ -126,8 +145,8 @@ export function BidderList({ shiftId, bidders, shiftOpen }: BidderListProps) {
         )}
 
         <p className="text-xs text-neutral-500">
-          Ranked by seniority. Overtime flags project this shift against the bidder&rsquo;s
-          already-assigned hours for the same work week.
+          Ranked by seniority. Hours add this shift to the bidder&rsquo;s pay period, and
+          warnings flag a short turnaround or overtime before you award.
         </p>
 
         <div role="list" className="divide-y divide-neutral-100 border-y border-neutral-100">
@@ -166,32 +185,18 @@ export function BidderList({ shiftId, bidders, shiftOpen }: BidderListProps) {
                   {bidder.durationScope === "PARTIAL" && (
                     <Badge className="border-sky-200 text-sky-700 bg-sky-50">Partial</Badge>
                   )}
-                  {bidder.overtime.isOvertime && (
-                    <span
-                      className="inline-flex items-center gap-1 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5"
-                      title={`Projected ${bidder.overtime.projectedHours}h this week against a ${bidder.overtime.thresholdHours}h threshold`}
-                    >
-                      <TimerReset className="w-3 h-3" aria-hidden="true" />
-                      OT +{formatHours(bidder.overtime.overtimeHours)}
-                    </span>
-                  )}
                 </div>
                 <p className="text-xs text-neutral-500 mt-0.5">
                   {bidder.position}, {bidder.department}
                 </p>
-                <p
-                  className="text-xs text-neutral-500 mt-1 tabular-nums"
-                  title={`${formatHours(bidder.overtime.assignedHours)} already assigned + ${formatHours(bidder.overtime.shiftHours)} this shift`}
-                >
-                  This week:{" "}
-                  <span className={bidder.overtime.isOvertime ? "text-amber-700 font-semibold" : "text-neutral-700"}>
-                    {formatHours(bidder.overtime.projectedHours)}
-                  </span>{" "}
-                  / {formatHours(bidder.overtime.thresholdHours)}{" "}
-                  <span className="whitespace-nowrap">
-                    ({formatHours(bidder.overtime.assignedHours)} + {formatHours(bidder.overtime.shiftHours)})
-                  </span>
-                </p>
+                <PayPeriodHours check={bidder.workload} className="mt-1" />
+                {bidder.status === "PENDING" && (
+                  <WorkloadIssues
+                    blocks={bidder.workload.blocks}
+                    warnings={warningsFor(bidder)}
+                    className="mt-1.5"
+                  />
+                )}
                 {bidder.note && (
                   <p className="text-sm text-neutral-700 mt-2 italic leading-relaxed">
                     &ldquo;{bidder.note}&rdquo;
@@ -202,18 +207,20 @@ export function BidderList({ shiftId, bidders, shiftOpen }: BidderListProps) {
                 </p>
               </div>
 
-              {shiftOpen && bidder.status === "PENDING" && (
+              {shiftOpen && bidder.status === "PENDING" && bidder.workload.blocks.length === 0 && (
                 <div className="flex-shrink-0 w-full pl-[3.75rem] sm:w-auto sm:pl-0">
                   {confirmId === bidder.workerId ? (
-                    <div className="flex flex-col gap-1.5 items-end">
-                      <p className="text-xs text-neutral-500 text-right">Confirm selection?</p>
+                    <div className="flex flex-col gap-1.5 items-start sm:items-end">
+                      <p className="text-xs text-neutral-500 sm:text-right">
+                        {warningsFor(bidder).length > 0 ? "Award despite the warnings?" : "Confirm selection?"}
+                      </p>
                       <div className="flex gap-1.5">
                         <Button
                           size="sm"
-                          onClick={() => handleAssign(bidder.workerId)}
+                          onClick={() => handleAssign(bidder)}
                           loading={isPending}
                         >
-                          Confirm
+                          {warningsFor(bidder).length > 0 ? "Award anyway" : "Confirm"}
                         </Button>
                         <Button
                           size="sm"
@@ -229,7 +236,7 @@ export function BidderList({ shiftId, bidders, shiftOpen }: BidderListProps) {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => handleAssign(bidder.workerId)}
+                      onClick={() => handleAssign(bidder)}
                       disabled={isPending}
                     >
                       Select
@@ -243,9 +250,4 @@ export function BidderList({ shiftId, bidders, shiftOpen }: BidderListProps) {
       </div>
     </>
   );
-}
-
-/** Trim trailing zeros so "8h" beats "8.0h" but "7.5h" survives. */
-function formatHours(hours: number): string {
-  return `${Number(hours.toFixed(2))}h`;
 }

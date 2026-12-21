@@ -207,7 +207,7 @@ export function createFakeDb(state: FakeState) {
         };
       },
       async findMany() {
-        // Only used by the dashboard's overtime lookup, which these tests do not
+        // Only used by the dashboard's rest-and-hours lookup, which these tests do not
         // exercise; an empty result keeps the shape honest.
         return [];
       },
