@@ -5,19 +5,21 @@ import { workerAvailableShiftWhere } from "@/lib/authz";
 import { positionMatchesRole } from "@/lib/shifts/role-match";
 import { redirect } from "next/navigation";
 import { shiftCardInclude } from "@/lib/shift-include";
-import { addDays, endOfWeek, format, isSameDay, startOfDay, startOfWeek } from "date-fns";
+import { addDays, format, isSameDay, startOfDay } from "date-fns";
 import { Avatar } from "@/components/ui/avatar";
 import { getDepartmentIcon } from "@/lib/department-icons";
 import { formatCalendarDay, formatShiftRange } from "@/lib/utils";
-import { hospitalMonthDay, hospitalTime, hospitalWeekday } from "@/lib/timezone";
+import { addDaysToKey, hospitalInstant, hospitalMonthDay, hospitalTime, hospitalWeekday } from "@/lib/timezone";
 import { startsIn } from "@/lib/callout/queue";
 import { formatHours } from "@/lib/schedule-rules/describe";
+import { payPeriodHours } from "@/lib/schedule-rules/hours";
+import { calendarDateKey, payPeriodFor, payPeriodLabel } from "@/lib/schedule-rules/pay-period";
+import { PAY_PERIOD_OVERTIME_HOURS } from "@/lib/schedule-rules/policy";
 import { ShiftBlock } from "@/features/schedule/shift-block";
 
 export const metadata = { title: "Staffly Portal – Dashboard" };
 
 const AGENDA_DAYS = 5;
-const WEEKLY_HOURS = 40;
 
 export default async function WorkerDashboardPage() {
   const session = await getSession();
@@ -26,12 +28,14 @@ export default async function WorkerDashboardPage() {
   const actor = actorFromSession(session);
   const workerId = session.user.id;
   const now = new Date();
-  const weekStart = startOfWeek(now, { weekStartsOn: 1 });
-  const weekEnd = endOfWeek(now, { weekStartsOn: 1 });
+  // The current 14-day pay period, as hospital-clock instants.
+  const period = payPeriodFor(now);
+  const periodStart = hospitalInstant(calendarDateKey(period.start), 0);
+  const periodEnd = hospitalInstant(addDaysToKey(calendarDateKey(period.end), 1), 0);
   const agendaStart = startOfDay(now);
   const agendaEnd = addDays(agendaStart, AGENDA_DAYS);
 
-  const [matchableShifts, scheduledWeek, upcomingAssigned, nextShift, worker] = await Promise.all([
+  const [matchableShifts, periodShifts, upcomingAssigned, nextShift, worker] = await Promise.all([
     db.shift.findMany({
       where: workerAvailableShiftWhere(actor),
       orderBy: { startsAt: "asc" },
@@ -40,9 +44,10 @@ export default async function WorkerDashboardPage() {
     db.shift.findMany({
       where: {
         assignedWorkerId: workerId,
-        status: "ASSIGNED",
-        startsAt: { gte: weekStart, lte: weekEnd },
+        status: { in: ["ASSIGNED", "CLOSED"] },
+        startsAt: { gte: periodStart, lt: periodEnd },
       },
+      select: { startsAt: true, endsAt: true },
     }),
     db.shift.findMany({
       where: {
@@ -66,8 +71,8 @@ export default async function WorkerDashboardPage() {
     .filter((s) => positionMatchesRole(worker?.position, s.roleNeeded))
     .slice(0, 6);
 
-  const hoursScheduled =
-    scheduledWeek.reduce((acc, s) => acc + (s.endsAt.getTime() - s.startsAt.getTime()) / 3_600_000, 0) || 0;
+  // Same counting as the rule checker: real durations, by the day a shift starts.
+  const hoursScheduled = payPeriodHours(periodShifts, now);
 
   const agendaDays = Array.from({ length: AGENDA_DAYS }, (_, i) => addDays(agendaStart, i));
 
@@ -171,9 +176,12 @@ export default async function WorkerDashboardPage() {
             <h2 id="week-heading" className="section-title">
               Coming up
             </h2>
-            <p className="text-sm text-neutral-500 tabular-nums">
-              This week:{" "}
-              <span className="font-semibold text-neutral-900">{formatHours(hoursScheduled)}h</span> of {WEEKLY_HOURS}h
+            <p className="text-sm text-neutral-500 tabular-nums text-right">
+              Pay period {payPeriodLabel(period)}:{" "}
+              <span className="whitespace-nowrap">
+                <span className="font-semibold text-neutral-900">{formatHours(hoursScheduled)}h</span> of{" "}
+                {PAY_PERIOD_OVERTIME_HOURS}h
+              </span>
             </p>
           </div>
           <Link href="/worker/schedule" className="card-base block px-4 py-1 hover:shadow-md transition-shadow">

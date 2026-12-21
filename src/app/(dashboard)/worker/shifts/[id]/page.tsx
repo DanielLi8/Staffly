@@ -11,6 +11,8 @@ import { shiftListWhere } from "@/lib/authz";
 import { bidAcceptance } from "@/lib/shifts/bid-window";
 import { positionMatchesRole } from "@/lib/shifts/role-match";
 import { formatShiftDate, formatShiftRange } from "@/lib/utils";
+import { checkWorkload } from "@/lib/shifts/workload";
+import { PayPeriodHours, WorkloadIssues } from "@/features/workload/workload-notice";
 
 export async function generateMetadata({ params }: { params: { id: string } }) {
   const shift = await db.shift.findUnique({ where: { id: params.id }, select: { title: true } });
@@ -59,6 +61,12 @@ export default async function WorkerShiftDetailPage({ params }: { params: { id: 
 
   const acceptance = bidAcceptance(shift);
   const positionMismatch = !positionMatchesRole(worker?.position, shift.roleNeeded);
+  // What taking this shift would do to their rest and hours - the same check
+  // the admin sees when awarding it.
+  const workload =
+    acceptance.open && !positionMismatch
+      ? await checkWorkload(db, shift, { userId: session.user.id, position: worker?.position ?? null }, "AWARD")
+      : null;
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -141,6 +149,22 @@ export default async function WorkerShiftDetailPage({ params }: { params: { id: 
           </CardTitle>
         </CardHeader>
         <CardContent>
+          {workload && (
+            <div
+              className={
+                workload.blocks.length + workload.warnings.length > 0
+                  ? "mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3"
+                  : "mb-4"
+              }
+            >
+              <PayPeriodHours
+                check={workload}
+                prefix="If you get this shift, your pay period"
+                className={workload.blocks.length + workload.warnings.length > 0 ? "text-neutral-700" : undefined}
+              />
+              <WorkloadIssues blocks={workload.blocks} warnings={workload.warnings} className="mt-1.5" />
+            </div>
+          )}
           <BidForm
             shiftId={shift.id}
             shiftStartsAtIso={shift.startsAt.toISOString()}
