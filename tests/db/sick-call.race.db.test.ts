@@ -7,6 +7,8 @@ import { db } from "@/lib/db";
 import { cancelShift } from "@/app/actions/shifts";
 import { leaveSickCallUncovered, openSickCallCover, recordSickCall } from "@/app/actions/sick-call";
 import { loadFillDashboard } from "@/lib/callout/dashboard";
+import { workerAvailableShiftWhere } from "@/lib/authz";
+import { placeBid } from "@/app/actions/bids";
 import { as, cleanup, createFixtures, createShift, ROUNDS, wins, type RaceFixtures } from "./race-helpers";
 
 /**
@@ -164,6 +166,27 @@ describe("posting a cover callout", () => {
     expect(dashboard?.tiers.find((t) => t.tier === 2)?.candidateCount).toBe(f.workers.length - 1);
     // The original stays a sick call; the cover is a separate shift.
     expect((await db.shift.findUniqueOrThrow({ where: { id: original.id } })).status).toBe("SICK_CALL");
+  });
+});
+
+describe("the sick worker and the cover shift", () => {
+  it("is hidden from the sick worker's open shifts and refuses their bid; colleagues see and bid", async () => {
+    const sickCall = await recordedSickCall();
+    const res = await as(f.james, () => openSickCallCover({ sickCallId: sickCall.id }));
+    if (!res.ok) throw new Error(res.error);
+    const [sick, colleague] = f.workers;
+    const visibleTo = async (w: { id: string }) =>
+      (await db.shift.findMany({ where: workerAvailableShiftWhere({ id: w.id, role: "STAFF" }), select: { id: true } })).map(
+        (s) => s.id
+      );
+
+    expect(await visibleTo(sick)).not.toContain(res.coverShiftId);
+    expect(await visibleTo(colleague)).toContain(res.coverShiftId);
+    expect(await as(sick, () => placeBid({ shiftId: res.coverShiftId, durationScope: "FULL" }))).toEqual({
+      ok: false,
+      error: "This shift covers your sick call, so you can't bid on it.",
+    });
+    expect(await as(colleague, () => placeBid({ shiftId: res.coverShiftId, durationScope: "FULL" }))).toEqual({ ok: true });
   });
 });
 

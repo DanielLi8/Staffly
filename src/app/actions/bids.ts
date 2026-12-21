@@ -29,6 +29,7 @@ const BID_FAILURE_MESSAGE: Record<Extract<Awaited<ReturnType<typeof submitBid>>,
   SHIFT_ENDED: "This shift has already ended.",
   INVALID_WINDOW: "Your times must fall within the posted shift hours.",
   POSITION_MISMATCH: "Your position doesn't match the role this shift needs.",
+  CALLED_IN_SICK: "This shift covers your sick call, so you can't bid on it.",
 };
 
 export async function placeBid(rawInput: unknown): Promise<BidActionResult> {

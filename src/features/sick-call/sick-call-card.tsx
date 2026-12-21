@@ -79,7 +79,7 @@ export function SickCallCard({ data }: { data: SickCallCardData }) {
             {data.workerName} called in sick
           </h2>
           <p className="text-sm text-neutral-700">
-            Recorded by {data.recordedByName}, {data.recordedAtLabel}
+            Recorded by {data.recordedByName} on {data.recordedAtLabel}
           </p>
           {data.note && <p className="mt-1 text-sm text-neutral-800">“{data.note}”</p>}
         </div>
@@ -122,7 +122,7 @@ export function SickCallCard({ data }: { data: SickCallCardData }) {
 
       {data.status === "COVER_POSTED" && (
         <p className="text-sm text-neutral-800">
-          Cover callout posted by {data.decidedByName}, {data.decidedAtLabel}.{" "}
+          Cover callout posted by {data.decidedByName} on {data.decidedAtLabel}.{" "}
           {data.coverShiftId && (
             <Link
               href={`/admin/shifts/${data.coverShiftId}`}
@@ -136,7 +136,7 @@ export function SickCallCard({ data }: { data: SickCallCardData }) {
 
       {data.status === "LEFT_UNCOVERED" && (
         <p className="text-sm text-neutral-800">
-          Left uncovered by {data.decidedByName}, {data.decidedAtLabel}. No callout was posted.
+          Left uncovered by {data.decidedByName} on {data.decidedAtLabel}. No callout was posted.
         </p>
       )}
     </section>
