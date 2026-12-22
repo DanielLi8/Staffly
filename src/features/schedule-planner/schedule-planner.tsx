@@ -16,11 +16,11 @@ import { activeTemplates } from "@/lib/staffing/templates";
 import { buildUnitRows } from "@/lib/unit-schedule/grid";
 import { addMonths, monthLabel } from "@/lib/unit-schedule/month";
 import { DraftGrid } from "./draft-grid";
+import { plural } from "./draft-parts";
 import { RotationDialog, type RotationDraft } from "./rotation-dialog";
 
 const TOAST_MS = 5000;
 const RETRY = "Something went wrong saving that. Please try again.";
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 export interface PlannerNotice {
   title: string;
@@ -32,7 +32,7 @@ export interface PlannerNotice {
  * card to start the next schedule. With one: the draft grid. The rotation
  * editor, the toast and the "didn't fit" list are shared by both.
  */
-export function SchedulePlanner({ view }: { view: PlannerView }) {
+export function SchedulePlanner({ view, canEditNeeds }: { view: PlannerView; canEditNeeds: boolean }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const refresh = useCallback(() => startTransition(() => router.refresh()), [router]);
@@ -114,7 +114,7 @@ export function SchedulePlanner({ view }: { view: PlannerView }) {
     <div className="space-y-4">
       {notice && <NoticeList notice={notice} onDismiss={() => setNotice(null)} />}
       {plan ? (
-        <DraftGrid view={view} plan={plan} show={show} refresh={refresh} notice={notice} onNotice={setNotice} onEditRotation={edit} />
+        <DraftGrid view={view} plan={plan} show={show} refresh={refresh} notice={notice} onNotice={setNotice} onEditRotation={edit} canEditNeeds={canEditNeeds} />
       ) : (
         <>
           <StartCard view={view} starting={saving && !editing} onStart={start} />

@@ -91,6 +91,16 @@ export function managedDepartmentWhere(actor: Actor): Prisma.DepartmentWhereInpu
 }
 
 /**
+ * The units whose unpublished draft schedule an actor may open: the ones they
+ * manage, plus a unit clerk's own units (view only). Never STAFF - a nurse sees
+ * a schedule once it is published.
+ */
+export function draftViewerDepartmentWhere(actor: Actor): Prisma.DepartmentWhereInput {
+  if (actor.role === "UNIT_CLERK") return { memberships: { some: { userId: actor.id } } };
+  return managedDepartmentWhere(actor);
+}
+
+/**
  * The swap and giveaway requests an actor may see and decide: those giving up
  * a shift in a unit they manage. (Both shifts of a swap are in the same unit;
  * see `listUnitSwapCandidates`.)

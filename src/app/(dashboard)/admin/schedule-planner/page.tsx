@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
+import { actorFromSession, getSession } from "@/lib/auth";
+import { canManageShifts, managedDepartmentWhere } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { planPeriodLabel } from "@/lib/schedule-planner/period";
 import { getDepartmentIcon } from "@/lib/department-icons";
@@ -10,9 +11,10 @@ export const metadata = { title: "Schedule Planner – Staffly" };
 /** `/admin/schedule-planner` - pick a unit to build its upcoming schedule. */
 export default async function SchedulePlannerIndexPage() {
   const session = await getSession();
-  if (!session || session.user.role !== "ADMIN") redirect("/worker");
+  if (!session || !canManageShifts(session.user.role)) redirect("/");
 
   const departments = await db.department.findMany({
+    where: managedDepartmentWhere(actorFromSession(session)),
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     select: {
       id: true,

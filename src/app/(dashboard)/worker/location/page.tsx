@@ -88,10 +88,20 @@ export default async function WorkerLocationSchedulePage({
             </p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 text-neutral-600 border border-neutral-200 px-3 py-1 text-xs font-medium shrink-0 self-start">
-          <ShieldCheck className="w-3.5 h-3.5" aria-hidden />
-          Read-only
-        </span>
+        <div className="flex shrink-0 items-center gap-3 self-start">
+          {actor.role === "UNIT_CLERK" && (
+            <Link
+              href={`/worker/location/draft?dept=${selected.id}`}
+              className="inline-flex h-10 items-center rounded-md border border-neutral-300 bg-white px-3 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+            >
+              Draft schedule
+            </Link>
+          )}
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 text-neutral-600 border border-neutral-200 px-3 py-1 text-xs font-medium">
+            <ShieldCheck className="w-3.5 h-3.5" aria-hidden />
+            Read-only
+          </span>
+        </div>
       </div>
 
       {departments.length > 1 && (

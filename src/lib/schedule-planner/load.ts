@@ -29,6 +29,24 @@ export interface PlannerView {
   lastPublished: { firstMonth: string; lastMonth: string } | null;
 }
 
+/** A draft without what a unit clerk may not see: anyone's availability, or their rotation. */
+export interface DraftPreview {
+  unit: UnitScheduleView;
+  months: string[];
+  draft: DraftShift[];
+}
+
+/** The unit's draft for a read-only viewer, or null when there is none. */
+export async function loadDraftPreview(
+  departmentId: string,
+  rawMonth: string | undefined,
+  now = new Date()
+): Promise<DraftPreview | null> {
+  const view = await loadPlanner(departmentId, rawMonth, now);
+  if (!view?.plan) return null;
+  return { unit: { ...view.unit, availability: [] }, months: view.plan.months, draft: view.draft };
+}
+
 export async function loadPlanner(
   departmentId: string,
   rawMonth: string | undefined,
