@@ -29,9 +29,13 @@ const TWELVE_HOUR_DAYS: readonly DaysPreset[] = [
   WEEKENDS,
 ];
 
-/** The day patterns that suit a shift this long. */
-export function daysPresets(shiftMinutes: number): readonly DaysPreset[] {
-  return shiftMinutes > 10 * 60 ? TWELVE_HOUR_DAYS : EIGHT_HOUR_DAYS;
+/**
+ * The day patterns that suit a shift this long. "Weekends only" needs a single
+ * shift: going from Saturday nights to Sunday days would be a double.
+ */
+export function daysPresets(shiftMinutes: number, shiftCount: number): readonly DaysPreset[] {
+  const all = shiftMinutes > 10 * 60 ? TWELVE_HOUR_DAYS : EIGHT_HOUR_DAYS;
+  return shiftCount > 1 ? all.filter((p) => p !== WEEKENDS) : all;
 }
 
 /** The weekdays worked in weeks 1 and 2 of an existing pattern. A one-week pattern repeats. */

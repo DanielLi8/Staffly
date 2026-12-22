@@ -6,6 +6,8 @@ vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 import { db } from "@/lib/db";
 import {
   discardSchedulePlan,
+  fillFromStaffRotation,
+  getStaffRotation,
   placeDraftShift,
   publishSchedulePlan,
   removeDraftShift,
@@ -41,6 +43,7 @@ beforeEach(async () => {
   await db.staffRotation.deleteMany({ where: { departmentId: f.departmentId } });
   await db.availability.deleteMany({ where: { userId: { in: f.workers.map((w) => w.id) } } });
   await db.notification.deleteMany({ where: { userId: { in: f.workers.map((w) => w.id) } } });
+  await db.shiftSwapRequest.deleteMany({ where: { requesterId: { in: f.workers.map((w) => w.id) } } });
   await db.shift.deleteMany({ where: { departmentId: f.departmentId } });
 });
 
@@ -175,6 +178,65 @@ describe("two admins at once", () => {
     const results = await Promise.all([as(f.sarah, () => place(w.id, day(5), "D")), as(f.james, () => place(w.id, day(5), "E"))]);
     expect(wins(results)).toBe(1);
     expect((await plan()).shifts).toHaveLength(1);
+  });
+});
+
+describe("filling the live schedule from a rotation", () => {
+  const fill = (userId: string, from = day(1), to = day(28)) =>
+    fillFromStaffRotation({ departmentId: f.departmentId, userId, from, to });
+
+  it("adds every shift in the range once, leaves shifts already there, and reports days that don't fit", async () => {
+    const [w] = f.workers;
+    expect(await as(f.sarah, () => fill(w.id))).toMatchObject({ ok: false, message: expect.stringContaining("doesn't have a rotation") });
+    await as(f.sarah, () => rotate(w.id));
+    expect((await as(f.sarah, () => getStaffRotation({ departmentId: f.departmentId, userId: w.id })))?.rotation?.days).toHaveLength(10);
+    await db.availability.create({
+      data: { userId: w.id, startsAt: hospitalInstant(day(1)), endsAt: hospitalInstant(day(8)), status: "UNAVAILABLE" },
+    });
+
+    const first = await as(f.sarah, () => fill(w.id));
+    if (!first.ok) throw new Error(first.message);
+    expect(first.skipped.length).toBeGreaterThan(0);
+    expect(first.skipped.every((s) => s.date <= day(7) && s.message.includes("not available"))).toBe(true);
+    const live = await liveShifts();
+    expect(live.length + first.skipped.length).toBe(20);
+    expect(live.every((s) => s.status === "ASSIGNED" && s.activities[0].action === "ROTATION_FILLED")).toBe(true);
+    expect(await db.notification.count({ where: { userId: w.id } })).toBe(0);
+
+    expect(await as(f.sarah, () => fill(w.id))).toMatchObject({ ok: true, message: expect.stringMatching(/^No shifts were added/) });
+    expect(await liveShifts()).toHaveLength(live.length);
+  });
+
+  it("doesn't hand back a day they called in sick for or gave away", async () => {
+    const [w, other] = f.workers;
+    await as(f.sarah, () => rotate(w.id));
+    await as(f.sarah, () => fill(w.id));
+    const [sick, gave, ...rest] = (await liveShifts()).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+    await db.shift.update({ where: { id: sick.id }, data: { status: "SICK_CALL", assignedWorkerId: null } });
+    await db.sickCall.create({ data: { shiftId: sick.id, workerId: w.id, recordedById: f.sarah.id } });
+    await db.shift.update({ where: { id: gave.id }, data: { assignedWorkerId: other.id } });
+    await db.shiftSwapRequest.create({
+      data: { requesterId: w.id, targetUserId: other.id, giveShiftId: gave.id, kind: "GIVEAWAY", status: "APPROVED" },
+    });
+    const again = await as(f.sarah, () => fill(w.id));
+    expect(again.ok && again.skipped.map((s) => s.date)).toEqual([sick, gave].map((s) => hospitalDate(s.startsAt)));
+    expect(await db.shift.count({ where: { departmentId: f.departmentId, assignedWorkerId: w.id } })).toBe(rest.length);
+  });
+
+  it("refuses days being built as a draft", async () => {
+    const [w] = f.workers;
+    await as(f.sarah, () => rotate(w.id));
+    await as(f.sarah, start);
+    expect(await as(f.sarah, () => fill(w.id))).toMatchObject({ ok: false, message: expect.stringContaining("draft") });
+    expect(await liveShifts()).toEqual([]);
+  });
+
+  it("two admins filling the same person at once add each shift once", async () => {
+    const [w] = f.workers;
+    await as(f.sarah, () => rotate(w.id));
+    const results = await Promise.all([as(f.sarah, () => fill(w.id)), as(f.james, () => fill(w.id))]);
+    expect(results.every((r) => r.ok)).toBe(true);
+    expect(await liveShifts()).toHaveLength(20);
   });
 });
 

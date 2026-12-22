@@ -19,6 +19,8 @@ import { acceptShiftSwapRequest } from "@/app/actions/shift-swap";
 import { createStaffMember } from "@/app/actions/staff";
 import {
   discardSchedulePlan,
+  fillFromStaffRotation,
+  getStaffRotation,
   placeDraftShift,
   publishSchedulePlan,
   removeDraftShift,
@@ -110,6 +112,9 @@ describe("schedule planner", () => {
     for (const attempt of [
       () => as(clerk, () => start(mine)),
       () => as(clerk, () => saveStaffRotation(rotation)),
+      () => as(clerk, () => getStaffRotation({ departmentId: mine.departmentId, userId: worker.id })),
+      () => as(clerk, () => fillFromStaffRotation({ departmentId: mine.departmentId, userId: worker.id, from: cell.date, to: cell.date })),
+      () => as(manager, () => fillFromStaffRotation({ departmentId: other.departmentId, userId: worker.id, from: cell.date, to: cell.date })),
       () => as(clerk, () => placeDraftShift({ ...plan, ...cell })),
       () => as(clerk, () => removeDraftShift({ ...plan, id: placed.shift.id })),
       () => as(clerk, () => discardSchedulePlan(plan)),
@@ -122,8 +127,8 @@ describe("schedule planner", () => {
 
     const startsAt = new Date(`${firstMonth}-11T12:00:00Z`);
     await db.availability.create({ data: { userId: worker.id, startsAt, endsAt: hoursLater(startsAt, 8), status: "UNAVAILABLE" } });
-    expect((await loadPlanner(mine.departmentId, undefined))!.unit.availability).toHaveLength(1);
-    const preview = (await loadDraftPreview(mine.departmentId, undefined))!;
+    expect((await loadPlanner(mine.departmentId, { month: firstMonth }))!.unit.availability).toHaveLength(1);
+    const preview = (await loadDraftPreview(mine.departmentId, { month: firstMonth }))!;
     expect(preview.draft).toHaveLength(1);
     expect(preview.unit.availability).toEqual([]);
     expect(preview).not.toHaveProperty("rotations");

@@ -34,7 +34,7 @@ export function PatternPicker({
   const [daysKey, setDaysKey] = useState<string | null>(null);
 
   const first = templates.find((t) => t.id === picked[0]);
-  const presets = daysPresets(first ? templateDurationMinutes(first.startMinute, first.endMinute) : 0);
+  const presets = daysPresets(first ? templateDurationMinutes(first.startMinute, first.endMinute) : 0, picked.length);
   const ownDays = workingDaysOf(current.days, current.weeks);
   const hasOwnDays = ownDays.some((d) => d.length > 0);
   // The choice falls back to the first preset when the shift length changes what is on offer.

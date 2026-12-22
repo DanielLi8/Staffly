@@ -2,9 +2,11 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { hospitalDate } from "@/lib/timezone";
 import { activeTemplates } from "@/lib/staffing/templates";
-import { loadUnitSchedule, type UnitScheduleTemplate, type UnitScheduleView } from "@/lib/unit-schedule/load";
+import { loadUnitDays, type UnitScheduleDays, type UnitScheduleTemplate } from "@/lib/unit-schedule/load";
+import { monthDayKeys } from "@/lib/unit-schedule/month";
 import { planMonths, suggestedFirstMonth } from "./period";
 import type { RotationDay } from "./rotation";
+import { planSpan, type PlanSpan } from "./span";
 import type { DraftShift } from "./store";
 
 /**
@@ -21,10 +23,10 @@ export interface PlannerRotation {
 }
 
 export interface PlannerView {
-  /** The unit, its people, needs, availability and live shifts for `unit.month`. */
-  unit: UnitScheduleView;
+  /** The unit, its people, needs, availability and live shifts for the days on screen. */
+  unit: UnitScheduleDays;
   rotations: PlannerRotation[];
-  plan: { id: string; firstMonth: string; lastMonth: string; months: string[] } | null;
+  plan: { id: string; firstMonth: string; lastMonth: string; months: string[]; span: PlanSpan } | null;
   /** The draft's shifts for every month it covers. */
   draft: DraftShift[];
   suggestedMonth: string;
@@ -33,20 +35,21 @@ export interface PlannerView {
 
 /** A draft without what a unit clerk may not see: anyone's availability, or their rotation. */
 export interface DraftPreview {
-  unit: UnitScheduleView;
-  months: string[];
+  unit: UnitScheduleDays;
+  plan: Omit<NonNullable<PlannerView["plan"]>, "id">;
   draft: DraftShift[];
 }
 
 /** The unit's draft for a read-only viewer, or null when there is none. */
 export async function loadDraftPreview(
   departmentId: string,
-  rawMonth: string | undefined,
+  raw: { period?: string; month?: string } = {},
   now = new Date()
 ): Promise<DraftPreview | null> {
-  const view = await loadPlanner(departmentId, rawMonth, now);
+  const view = await loadPlanner(departmentId, raw, now);
   if (!view?.plan) return null;
-  return { unit: { ...view.unit, availability: [] }, months: view.plan.months, draft: view.draft };
+  const { firstMonth, lastMonth, months, span } = view.plan;
+  return { unit: { ...view.unit, availability: [] }, plan: { firstMonth, lastMonth, months, span }, draft: view.draft };
 }
 
 const rotationSelect = {
@@ -59,7 +62,8 @@ const rotationSelect = {
 
 export async function loadPlanner(
   departmentId: string,
-  rawMonth: string | undefined,
+  /** Which days to show: `?period=` or `?month=`. */
+  raw: { period?: string; month?: string } = {},
   now = new Date()
 ): Promise<PlannerView | null> {
   const [plan, lastPublished] = await Promise.all([
@@ -74,11 +78,10 @@ export async function loadPlanner(
     }),
   ]);
   const suggestedMonth = suggestedFirstMonth(hospitalDate(now), lastPublished?.lastMonth ?? null);
-  const months = plan ? planMonths(plan) : [];
-  const month = rawMonth && months.includes(rawMonth) ? rawMonth : (months[0] ?? suggestedMonth);
+  const span = plan && planSpan(plan, raw, hospitalDate(now));
 
   const [unit, rotations, draft, active] = await Promise.all([
-    loadUnitSchedule(departmentId, month, now),
+    loadUnitDays(departmentId, span?.dayKeys ?? monthDayKeys(suggestedMonth), now),
     db.staffRotation.findMany({
       where: { departmentId },
       select: rotationSelect,
@@ -97,7 +100,7 @@ export async function loadPlanner(
   if (!unit) return null;
 
   // Someone who can't be scheduled still gets a row while the draft or the
-  // month has a shift of theirs, so it can be seen and taken off.
+  // days shown have a shift of theirs, so it can be seen and taken off.
   const shown = new Set([
     ...active.map((u) => u.id),
     ...draft.map((d) => d.userId),
@@ -106,7 +109,7 @@ export async function loadPlanner(
   return {
     unit: { ...unit, members: unit.members.filter((m) => shown.has(m.userId)) },
     rotations,
-    plan: plan && { ...plan, months },
+    plan: plan && span && { ...plan, months: planMonths(plan), span },
     draft,
     suggestedMonth,
     lastPublished,
