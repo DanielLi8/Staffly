@@ -9,6 +9,7 @@ import {
   acceptShiftSwapRequest,
   createShiftSwapRequest,
   listUnitGiveawayCandidates,
+  listUnitSwapCandidates,
   rejectShiftSwapRequest,
 } from "@/app/actions/shift-swap";
 import { SWAP_OVERTIME_WARNING } from "@/lib/shift-swap/eligibility";
@@ -147,6 +148,46 @@ describe("a giveaway that puts the colleague over 75 hours", () => {
     expect((await as(f.sarah, () => approveShiftSwapRequest(created.id))).ok).toBe(false);
     expect(await as(f.sarah, () => approveShiftSwapRequest(created.id, warnings))).toEqual({ ok: true });
     expect((await db.shift.findUniqueOrThrow({ where: { id: give.id } })).assignedWorkerId).toBe(c.id);
+  });
+});
+
+describe("swaps stay within one discipline", () => {
+  it("hides, refuses, and won't approve a colleague in another role", async () => {
+    const [a, b, , d] = f.workers;
+    const original = d.position;
+    await db.user.update({ where: { id: d.id }, data: { position: "Personal Support Worker" } });
+    try {
+      const give = await createShift(f, { status: "ASSIGNED", assignedWorkerId: a.id });
+      const theirs = await createShift(f, { status: "ASSIGNED", assignedWorkerId: d.id });
+
+      const giveaway = (await as(a, () => listUnitGiveawayCandidates(give.id))).map((x) => x.userId);
+      expect(giveaway).toContain(b.id);
+      expect(giveaway).not.toContain(d.id);
+      expect((await as(a, () => listUnitSwapCandidates(give.id))).map((x) => x.userId)).not.toContain(d.id);
+
+      const input = { giveShiftId: give.id, targetUserId: d.id };
+      for (const attempt of [
+        { ...input, kind: "GIVEAWAY" as const },
+        { ...input, kind: "SWAP" as const, receiveShiftId: theirs.id },
+      ]) {
+        const result = await as(a, () => createShiftSwapRequest(attempt));
+        expect(result.ok ? "" : result.error).toMatch(/within one role/);
+      }
+
+      // Sent before the rule existed: can't be accepted, nor approved if already accepted.
+      const old = await db.shiftSwapRequest.create({
+        data: { requesterId: a.id, giveShiftId: give.id, kind: "GIVEAWAY", targetUserId: d.id },
+      });
+      expect((await as(d, () => acceptShiftSwapRequest(old.id))).ok).toBe(false);
+      await db.shiftSwapRequest.update({ where: { id: old.id }, data: { status: "PENDING_APPROVAL" } });
+      const listed = (await as(f.sarah, () => listPendingShiftSwapApprovals())).find((r) => r.id === old.id);
+      expect(listed?.disciplineMismatch).toMatch(/within one role/);
+      expect((await as(f.sarah, () => approveShiftSwapRequest(old.id))).ok).toBe(false);
+      expect((await db.shift.findUniqueOrThrow({ where: { id: give.id } })).assignedWorkerId).toBe(a.id);
+      expect(await as(f.sarah, () => denyShiftSwapRequest(old.id, "Different roles"))).toEqual({ ok: true });
+    } finally {
+      await db.user.update({ where: { id: d.id }, data: { position: original } });
+    }
   });
 });
 

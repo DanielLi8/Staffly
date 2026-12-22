@@ -17,6 +17,7 @@ import { requireActor } from "@/lib/auth";
 import { hospitalDateTime } from "@/lib/timezone";
 import { notifyPartiesOfShiftSwapDecision } from "@/lib/notifications";
 import { SWAP_REASSIGNED_ACTION, buildSwapReassignmentDetails, firstName } from "@/lib/shift-swap/audit";
+import { disciplineMismatch } from "@/lib/shift-swap/discipline";
 import { checkDenialReason } from "@/lib/shift-swap/denial-reason";
 import type { ShiftSwapKind } from "@/features/shift-swap/types";
 import { confirmedWarningsNote, personWarningKey, type WorkloadCheck } from "@/lib/schedule-rules";
@@ -36,6 +37,8 @@ export interface PendingShiftSwapApproval {
    * on their schedule after the exchange, without the shift they give up.
    */
   receivers: SwapReceiverWorkload[];
+  /** Set when the two people are in different disciplines: it can only be denied. */
+  disciplineMismatch: string | null;
 }
 
 export interface SwapReceiverWorkload {
@@ -129,6 +132,7 @@ export async function listPendingShiftSwapApprovals(): Promise<PendingShiftSwapA
         },
         receiveShift: r.receiveShift ? { startsAt: r.receiveShift.startsAt, endsAt: r.receiveShift.endsAt } : null,
         receivers,
+        disciplineMismatch: disciplineMismatch(r.requester, r.targetUser),
       };
     })
   );
@@ -278,6 +282,9 @@ export async function approveShiftSwapRequest(
   const confirmed = new Set(confirmedWarnings);
   const { request, error } = await loadPendingApproval(requestId);
   if (!request) return { ok: false, error: error! };
+
+  const mismatch = disciplineMismatch(request.requester, request.targetUser);
+  if (mismatch) return { ok: false, error: mismatch };
 
   if (request.giveShift.status !== "ASSIGNED" || request.giveShift.assignedWorkerId !== request.requesterId) {
     return { ok: false, error: SHIFT_GONE_MESSAGE.GIVE_SHIFT };

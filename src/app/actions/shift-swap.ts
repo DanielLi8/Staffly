@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { requireActor } from "@/lib/auth";
 import { hospitalDateTime } from "@/lib/timezone";
 import { payPeriodFor, isSamePayPeriod, PAY_PERIOD_LENGTH_DAYS } from "@/lib/schedule-rules/pay-period";
+import { disciplineMismatch, sameDiscipline } from "@/lib/shift-swap/discipline";
 import { evaluateReceivingEligibility, type EligibilityShift } from "@/lib/shift-swap/eligibility";
 import {
   notifyTargetOfShiftSwapRequest,
@@ -80,6 +81,11 @@ export async function listMyGiveableShifts(): Promise<GiveableShift[]> {
     }));
 }
 
+async function loadPosition(userId: string): Promise<string | null> {
+  const user = await db.user.findUnique({ where: { id: userId }, select: { position: true } });
+  return user?.position ?? null;
+}
+
 async function loadOwnGiveShift(actorId: string, giveShiftId: string) {
   const giveShift = await db.shift.findUnique({ where: { id: giveShiftId } });
   if (!giveShift || giveShift.assignedWorkerId !== actorId || giveShift.status !== "ASSIGNED") {
@@ -117,7 +123,7 @@ export interface SwapCandidateEntry {
 
 /**
  * Step 2 for SWAP: every OTHER department member's shift in the same pay
- * period as `giveShift`, each annotated with whether that colleague could
+ * period as `giveShift` who shares the requester's discipline, each annotated with whether that colleague could
  * eligibly receive `giveShift` in exchange. Eligibility is projected against
  * the colleague's schedule with THIS row's own shift removed (it's the one
  * they'd be trading away), so a straight swap of two same-length shifts on
@@ -128,6 +134,7 @@ export async function listUnitSwapCandidates(giveShiftId: string): Promise<SwapC
   const giveShift = await loadOwnGiveShift(actor.id, giveShiftId);
   if (!giveShift) return [];
 
+  const myPosition = await loadPosition(actor.id);
   const deptShifts = await loadDepartmentShiftsNear(giveShift.departmentId, giveShift.startsAt, actor.id);
   const inPeriod = deptShifts.filter((s) => isSamePayPeriod(s.startsAt, giveShift.startsAt));
 
@@ -145,6 +152,7 @@ export async function listUnitSwapCandidates(giveShiftId: string): Promise<SwapC
   // schema doesn't enforce it - skip rather than surface a broken row for the
   // rare shift that violates that invariant.
   return inPeriod
+    .filter((row) => sameDiscipline(row.assignedWorker?.position, myPosition))
     .filter((row): row is typeof row & { assignedWorkerId: string; assignedWorker: NonNullable<typeof row.assignedWorker> } =>
       Boolean(row.assignedWorkerId && row.assignedWorker)
     )
@@ -177,7 +185,7 @@ export interface GiveawayCandidateEntry {
 }
 
 /**
- * Step 2 for GIVEAWAY: a flat list of department colleagues (no shift
+ * Step 2 for GIVEAWAY: a flat list of same-discipline department colleagues (no shift
  * received back), each annotated with whether they could eligibly pick up
  * `giveShift` as-is. `search` filters by name.
  */
@@ -199,8 +207,11 @@ export async function listUnitGiveawayCandidates(
     include: { user: { select: { id: true, name: true, position: true, role: true, deactivatedAt: true } } },
   });
 
-  // A deactivated colleague can't pick anything up.
-  const candidates = memberships.filter((m) => m.user.role === "STAFF" && !m.user.deactivatedAt);
+  // A deactivated colleague can't pick anything up, nor one in another discipline.
+  const myPosition = await loadPosition(actor.id);
+  const candidates = memberships.filter(
+    (m) => m.user.role === "STAFF" && !m.user.deactivatedAt && sameDiscipline(m.user.position, myPosition)
+  );
   const deptShifts = await loadDepartmentShiftsNear(giveShift.departmentId, giveShift.startsAt, actor.id);
 
   const byUser = new Map<string, typeof deptShifts>();
@@ -275,6 +286,9 @@ export async function createShiftSwapRequest(rawInput: unknown): Promise<CreateS
   if (!targetMembership || !targetUser || targetUser.role !== "STAFF" || targetUser.deactivatedAt) {
     return { ok: false, error: "That person isn't in your unit." };
   }
+  const requester = await db.user.findUniqueOrThrow({ where: { id: actor.id }, select: { name: true, position: true } });
+  const mismatch = disciplineMismatch(requester, targetUser);
+  if (mismatch) return { ok: false, error: mismatch };
 
   const activeExisting = await db.shiftSwapRequest.findFirst({
     where: { giveShiftId, status: { in: ["PENDING_ACCEPT", "ACCEPTED", "PENDING_APPROVAL"] } },
@@ -335,10 +349,9 @@ export async function createShiftSwapRequest(rawInput: unknown): Promise<CreateS
     orderBy: { requestedAt: "desc" },
   });
 
-  const requester = await db.user.findUnique({ where: { id: actor.id }, select: { name: true } });
   await notifyTargetOfShiftSwapRequest({
     targetUserId,
-    requesterName: requester?.name ?? "A colleague",
+    requesterName: requester.name,
     kind,
     shiftDateLabel: hospitalDateTime(giveShift.startsAt),
     receiveShiftDateLabel: receiveShift ? hospitalDateTime(receiveShift.startsAt) : null,
@@ -395,7 +408,12 @@ const ALREADY_ANSWERED = "This request is no longer awaiting your response.";
 async function loadRespondableRequest(requestId: string, actorId: string) {
   const request = await db.shiftSwapRequest.findUnique({
     where: { id: requestId },
-    include: { giveShift: true, receiveShift: true, requester: { select: { name: true } } },
+    include: {
+      giveShift: true,
+      receiveShift: true,
+      requester: { select: { name: true, position: true } },
+      targetUser: { select: { name: true, position: true } },
+    },
   });
 
   if (!request || request.targetUserId !== actorId) {
@@ -418,6 +436,10 @@ export async function acceptShiftSwapRequest(requestId: string): Promise<Respond
   const actor = await requireActor("STAFF");
   const { request, error } = await loadRespondableRequest(requestId, actor.id);
   if (!request) return { ok: false, error: error! };
+
+  // Requests sent before this rule, or a position changed since.
+  const mismatch = disciplineMismatch(request.requester, request.targetUser);
+  if (mismatch) return { ok: false, error: mismatch };
 
   if (request.giveShift.status !== "ASSIGNED" || request.giveShift.assignedWorkerId !== request.requesterId) {
     return { ok: false, error: "That shift is no longer available." };

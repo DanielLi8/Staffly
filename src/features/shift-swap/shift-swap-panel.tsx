@@ -236,11 +236,11 @@ export function ShiftSwapPanel({ kind, onClose }: { kind: ShiftSwapKind; onClose
           {step === 2 && kind === "SWAP" && (
             <>
               <p className="text-sm text-neutral-500">
-                {giveShift?.departmentName}, same pay period only. Eligible shifts are selectable.
+                {giveShift?.departmentName} colleagues in your role, same pay period only. Eligible shifts are selectable.
               </p>
               {loading && <p className="text-sm text-neutral-500 py-4">Loading your unit&apos;s roster…</p>}
               {!loading && swapByDay.length === 0 && (
-                <p className="text-sm text-neutral-500 py-4">No colleague shifts found in this pay period.</p>
+                <p className="text-sm text-neutral-500 py-4">No shifts from colleagues in your role in this pay period.</p>
               )}
               <div className="space-y-3">
                 {swapByDay.map(([day, rows]) => (
@@ -273,7 +273,7 @@ export function ShiftSwapPanel({ kind, onClose }: { kind: ShiftSwapKind; onClose
 
           {step === 2 && kind === "GIVEAWAY" && (
             <>
-              <p className="text-sm text-neutral-500">{giveShift?.departmentName} colleagues only.</p>
+              <p className="text-sm text-neutral-500">{giveShift?.departmentName} colleagues in your role only.</p>
               <div className="flex items-center gap-2 border border-neutral-300 rounded-lg px-3 py-2 focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-500">
                 <input
                   value={search}
@@ -285,7 +285,7 @@ export function ShiftSwapPanel({ kind, onClose }: { kind: ShiftSwapKind; onClose
               </div>
               {loading && <p className="text-sm text-neutral-500 py-4">Loading your unit&apos;s roster…</p>}
               {!loading && giveawayCandidates?.length === 0 && (
-                <p className="text-sm text-neutral-500 py-4">No colleagues found.</p>
+                <p className="text-sm text-neutral-500 py-4">No colleagues in your role found.</p>
               )}
               <div className="space-y-1.5">
                 {giveawayCandidates?.map((row) => (

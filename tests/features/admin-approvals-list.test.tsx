@@ -25,6 +25,7 @@ const request = {
   },
   receiveShift: null,
   receivers: [],
+  disciplineMismatch: null,
 };
 
 beforeEach(() => {
@@ -32,6 +33,13 @@ beforeEach(() => {
   deny.mockResolvedValue({ ok: true });
 });
 afterEach(cleanup);
+
+it("can't approve a request between two disciplines, only deny it", () => {
+  render(<AdminApprovalsList requests={[{ ...request, disciplineMismatch: "Different roles." }]} />);
+  expect(screen.getByText("Different roles.")).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "Deny" }) as HTMLButtonElement).disabled).toBe(false);
+});
 
 describe("denying a request", () => {
   it("asks for a reason first, and refuses a blank one", () => {
