@@ -12,6 +12,7 @@ import { placeUnitShift, removeUnitShift, setUnitNeed } from "@/app/actions/unit
 import {
   approveShiftSwapRequest,
   denyShiftSwapRequest,
+  listDecidedShiftSwaps,
   listPendingShiftSwapApprovals,
 } from "@/app/actions/shift-swap-approvals";
 import { acceptShiftSwapRequest } from "@/app/actions/shift-swap";
@@ -130,13 +131,22 @@ describe("manager", () => {
     expect(listed).toContain(own.request.id);
     expect(listed).not.toContain(theirs.request.id);
 
-    for (const decide of [approveShiftSwapRequest, denyShiftSwapRequest]) {
-      expect(await as(manager, () => decide(theirs.request.id))).toEqual({ ok: false, error: "Request not found." });
-    }
+    const notFound = { ok: false, error: "Request not found." };
+    expect(await as(manager, () => approveShiftSwapRequest(theirs.request.id))).toEqual(notFound);
+    expect(await as(manager, () => denyShiftSwapRequest(theirs.request.id, "Unit is short"))).toEqual(notFound);
     expect(await as(manager, () => approveShiftSwapRequest(own.request.id))).toEqual({ ok: true });
     expect(await db.shift.findUnique({ where: { id: own.shift.id } })).toMatchObject({ assignedWorkerId: own.to.id });
     const log = await db.shiftActivity.findFirst({ where: { shiftId: own.shift.id } });
     expect(log?.details).toContain("approved by Mona Manager (Manager)");
+
+    // Past decisions are scoped the same way.
+    await db.shiftSwapRequest.update({
+      where: { id: theirs.request.id },
+      data: { status: "DENIED", approvedAt: new Date(), denialReason: "Unit is short" },
+    });
+    const decided = (await as(manager, listDecidedShiftSwaps)).map((r) => r.id);
+    expect(decided).toContain(own.request.id);
+    expect(decided).not.toContain(theirs.request.id);
   });
 
   it("is told when a swap in their unit needs approval, and not about another unit's", async () => {

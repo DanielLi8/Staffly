@@ -332,6 +332,7 @@ export async function notifyPartiesOfShiftSwapDecision(opts: {
   approverName: string;
   kind: ShiftSwapKind;
   shiftDateLabel: string;
+  denialReason?: string | null;
 }): Promise<void> {
   const type = opts.approved ? "SWAP_APPROVED" : "SWAP_DENIED";
   const copy = swapDecisionCopy(opts);

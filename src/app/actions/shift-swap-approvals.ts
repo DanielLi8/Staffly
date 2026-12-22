@@ -19,6 +19,7 @@ import { managedSwapWhere, SHIFT_MANAGER_ROLES, type Actor } from "@/lib/authz";
 import { hospitalDateTime } from "@/lib/timezone";
 import { notifyPartiesOfShiftSwapDecision } from "@/lib/notifications";
 import { SWAP_REASSIGNED_ACTION, buildSwapReassignmentDetails, firstName } from "@/lib/shift-swap/audit";
+import { checkDenialReason } from "@/lib/shift-swap/denial-reason";
 import type { ShiftSwapKind } from "@/features/shift-swap/types";
 import { confirmedWarningsNote, personWarningKey, type WorkloadCheck } from "@/lib/schedule-rules";
 import { checkWorkload, lockSchedules, workloadShiftSelect, type WorkloadShift } from "@/lib/shifts/workload";
@@ -133,6 +134,59 @@ export async function listPendingShiftSwapApprovals(): Promise<PendingShiftSwapA
       };
     })
   );
+}
+
+/** How many past decisions the inbox shows. */
+const DECIDED_LIMIT = 50;
+
+export interface DecidedShiftSwap {
+  id: string;
+  kind: ShiftSwapKind;
+  requesterName: string;
+  targetName: string;
+  approved: boolean;
+  decidedByName: string | null;
+  decidedAt: Date | null;
+  denialReason: string | null;
+  giveShift: { startsAt: Date; endsAt: Date; departmentName: string; roleNeeded: string };
+  receiveShift: { startsAt: Date; endsAt: Date } | null;
+}
+
+/** The latest requests a manager approved or denied, newest decision first. */
+export async function listDecidedShiftSwaps(): Promise<DecidedShiftSwap[]> {
+  const actor = await requireActor(...SHIFT_MANAGER_ROLES);
+
+  const requests = await db.shiftSwapRequest.findMany({
+    // approvedAt is set only by a manager's decision, on both outcomes.
+    where: { AND: [managedSwapWhere(actor), { status: { in: ["APPROVED", "DENIED"] }, approvedAt: { not: null } }] },
+    include: {
+      requester: { select: { name: true } },
+      targetUser: { select: { name: true } },
+      approvedBy: { select: { name: true } },
+      giveShift: { select: { startsAt: true, endsAt: true, roleNeeded: true, department: { select: { name: true } } } },
+      receiveShift: { select: { startsAt: true, endsAt: true } },
+    },
+    orderBy: { approvedAt: "desc" },
+    take: DECIDED_LIMIT,
+  });
+
+  return requests.map((r) => ({
+    id: r.id,
+    kind: r.kind,
+    requesterName: r.requester.name,
+    targetName: r.targetUser.name,
+    approved: r.status === "APPROVED",
+    decidedByName: r.approvedBy?.name ?? null,
+    decidedAt: r.approvedAt,
+    denialReason: r.denialReason,
+    giveShift: {
+      startsAt: r.giveShift.startsAt,
+      endsAt: r.giveShift.endsAt,
+      departmentName: r.giveShift.department.name,
+      roleNeeded: r.giveShift.roleNeeded,
+    },
+    receiveShift: r.receiveShift,
+  }));
 }
 
 export type SwapApprovalResult =
@@ -339,6 +393,7 @@ export async function approveShiftSwapRequest(
     shiftDateLabel: hospitalDateTime(request.giveShift.startsAt),
   });
 
+  revalidatePath("/admin");
   revalidatePath("/admin/shift-swaps");
   revalidatePath(`/admin/shifts/${request.giveShiftId}`);
   if (request.receiveShift) revalidatePath(`/admin/shifts/${request.receiveShift.id}`);
@@ -347,9 +402,14 @@ export async function approveShiftSwapRequest(
   return { ok: true };
 }
 
-/** Terminal, no `Shift` row is touched. Conditional, so it can't overwrite an approval. */
-export async function denyShiftSwapRequest(requestId: string): Promise<SwapApprovalResult> {
+/**
+ * Terminal, no `Shift` row is touched. Conditional, so it can't overwrite an
+ * approval. The reason is required and goes to both people in the notification.
+ */
+export async function denyShiftSwapRequest(requestId: string, rawReason: string): Promise<SwapApprovalResult> {
   const actor = await requireActor(...SHIFT_MANAGER_ROLES);
+  const checked = checkDenialReason(rawReason);
+  if (!checked.ok) return { ok: false, error: checked.error };
   const { request, error } = await loadPendingApproval(actor, requestId);
   if (!request) return { ok: false, error: error! };
 
@@ -358,7 +418,7 @@ export async function denyShiftSwapRequest(requestId: string): Promise<SwapAppro
 
   const decided = await db.shiftSwapRequest.updateMany({
     where: { id: requestId, status: "PENDING_APPROVAL" },
-    data: { status: "DENIED", approvedById: actor.id, approvedAt: new Date() },
+    data: { status: "DENIED", approvedById: actor.id, approvedAt: new Date(), denialReason: checked.reason },
   });
   if (decided.count !== 1) return { ok: false, error: await describeDecidedRequest(requestId) };
 
@@ -366,11 +426,13 @@ export async function denyShiftSwapRequest(requestId: string): Promise<SwapAppro
     requesterId: request.requesterId,
     targetUserId: request.targetUserId,
     approved: false,
+    denialReason: checked.reason,
     approverName,
     kind: request.kind,
     shiftDateLabel: hospitalDateTime(request.giveShift.startsAt),
   });
 
+  revalidatePath("/admin");
   revalidatePath("/admin/shift-swaps");
 
   return { ok: true };

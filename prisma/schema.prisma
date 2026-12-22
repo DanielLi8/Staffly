@@ -428,6 +428,10 @@ model ShiftSwapRequest {
   approvedBy   User?     @relation("SwapApprovedBy", fields: [approvedById], references: [id])
   approvedAt   DateTime?
 
+  /// Why the manager denied it. Null for approvals and for denials made before
+  /// a reason was required.
+  denialReason String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { ChevronRight, Plus, Thermometer } from "lucide-react";
+import { ArrowLeftRight, ChevronRight, Plus, Thermometer } from "lucide-react";
 import { actorFromSession, getSession } from "@/lib/auth";
-import { canManageShifts, shiftListWhere } from "@/lib/authz";
+import { canManageShifts, managedSwapWhere, shiftListWhere } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { Avatar } from "@/components/ui/avatar";
@@ -39,7 +39,7 @@ export default async function AdminDashboardPage() {
   if (!session || !canManageShifts(session.user.role)) redirect("/");
   const actor = actorFromSession(session);
 
-  const [pendingSickCalls, openShifts, recentAssignments] = await Promise.all([
+  const [pendingSickCalls, pendingSwapCount, openShifts, recentAssignments] = await Promise.all([
     // A sick call stays here until the admin posts cover or leaves it
     // uncovered, or the shift is over and the question is moot.
     // Covering a sick call is a scheduler's call, so a manager isn't asked.
@@ -51,6 +51,7 @@ export default async function AdminDashboardPage() {
         shift: { select: { id: true, startsAt: true, endsAt: true, roleNeeded: true, department: { select: { name: true } } } },
       },
     }),
+    db.shiftSwapRequest.count({ where: { AND: [managedSwapWhere(actor), { status: "PENDING_APPROVAL" }] } }),
     db.shift.findMany({
       where: shiftListWhere(actor, { status: "OPEN" }),
       orderBy: { startsAt: "asc" },
@@ -127,6 +128,22 @@ export default async function AdminDashboardPage() {
             </ul>
           </div>
         </section>
+      )}
+
+      {pendingSwapCount > 0 && (
+        <Link
+          href="/admin/shift-swaps"
+          className="card-base flex items-center gap-3 px-4 py-3 hover:bg-neutral-50/60 transition-colors"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-700">
+            <ArrowLeftRight className="h-4 w-4" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1 text-sm font-semibold text-neutral-900">
+            {pendingSwapCount} shift swap or giveaway {pendingSwapCount === 1 ? "request" : "requests"} to decide
+          </span>
+          <span className="hidden sm:inline text-sm font-medium text-primary-700 whitespace-nowrap">Review</span>
+          <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" aria-hidden />
+        </Link>
       )}
 
       <section>
