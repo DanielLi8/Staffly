@@ -219,13 +219,15 @@ async function loadTierRecipients(shiftId: string, tier: Tier): Promise<TierReci
   const candidates = await loadTierCandidates(shift);
   const roster = buildTierRoster(shift, candidates);
   // Whoever already said no (any channel - see recordDecline) is never
-  // contacted about this shift again.
-  const declined = new Set(
-    (
-      await db.shiftDecline.findMany({ where: { shiftId }, select: { userId: true } })
-    ).map((d) => d.userId)
-  );
-  return { outreachShift, recipients: roster[tier].filter((r) => !declined.has(r.id)) };
+  // contacted about this shift again, and a worker who called in sick is never
+  // paged for the shift posted to cover them.
+  const [declines, sickCall] = await Promise.all([
+    db.shiftDecline.findMany({ where: { shiftId }, select: { userId: true } }),
+    db.sickCall.findUnique({ where: { coverShiftId: shiftId }, select: { workerId: true } }),
+  ]);
+  const excluded = new Set(declines.map((d) => d.userId));
+  if (sickCall) excluded.add(sickCall.workerId);
+  return { outreachShift, recipients: roster[tier].filter((r) => !excluded.has(r.id)) };
 }
 
 /**

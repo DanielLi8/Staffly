@@ -23,6 +23,7 @@ const shiftStatusMap: Record<ShiftStatus, string> = {
   ASSIGNED: "status-assigned",
   CLOSED: "status-closed",
   CANCELLED: "status-cancelled",
+  SICK_CALL: "status-sick-call",
 };
 
 const shiftStatusLabel: Record<ShiftStatus, string> = {
@@ -30,6 +31,7 @@ const shiftStatusLabel: Record<ShiftStatus, string> = {
   ASSIGNED: "ASSIGNED",
   CLOSED: "CLOSED",
   CANCELLED: "CANCELLED",
+  SICK_CALL: "SICK CALL",
 };
 
 // The status classes carry their own fill/text/border; "outline" keeps Badge's

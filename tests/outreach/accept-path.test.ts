@@ -181,6 +181,19 @@ describe("submitBid - the single accept path", () => {
     expect(dbMock.notification.createMany).not.toHaveBeenCalled();
   });
 
+  it("rejects (no bid) the worker whose sick call this shift covers", async () => {
+    dbMock.shift.findUnique.mockResolvedValue({ ...OPEN_SHIFT, coversSickCall: { workerId: "w" } });
+    const result = await submitBid({ shiftId: "shift-1", workerId: "w", scope: "FULL", source: "IN_APP" });
+    expect(result).toEqual({ ok: false, reason: "CALLED_IN_SICK" });
+    expect(dbMock.shiftBid.upsert).not.toHaveBeenCalled();
+  });
+
+  it("accepts a colleague's bid on a cover shift", async () => {
+    dbMock.shift.findUnique.mockResolvedValue({ ...OPEN_SHIFT, coversSickCall: { workerId: "someone-else" } });
+    const result = await submitBid({ shiftId: "shift-1", workerId: "w", scope: "FULL", source: "IN_APP" });
+    expect(result.ok).toBe(true);
+  });
+
   it("still accepts a Lead RN-tagged RN - the tag never factors into position matching", async () => {
     // isTeamLead lives on User but submitBid never reads it; only position does.
     dbMock.user.findUnique.mockResolvedValue({

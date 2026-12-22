@@ -77,10 +77,14 @@ export function shiftListWhere(
 
 /**
  * Shifts a worker can bid on right now: their read scope narrowed by the bid
- * window (see `bidAcceptance` in `src/lib/shifts/bid-window.ts`).
+ * window (see `bidAcceptance` in `src/lib/shifts/bid-window.ts`), minus a cover
+ * callout for their own sick call (`submitBid` refuses that bid too).
  */
 export function workerAvailableShiftWhere(actor: Actor, now = new Date()): Prisma.ShiftWhereInput {
-  return shiftListWhere(actor, biddableShiftWhere(now));
+  return shiftListWhere(actor, {
+    ...biddableShiftWhere(now),
+    NOT: { coversSickCall: { is: { workerId: actor.id } } },
+  });
 }
 
 /**
@@ -124,4 +128,18 @@ export function locationScheduleShiftWhere(
   range: { gte: Date; lt: Date }
 ): Prisma.ShiftWhereInput {
   return { departmentId, startsAt: range, assignedWorkerId: { not: null }, status: { not: "CANCELLED" } };
+}
+
+/**
+ * The posted-but-unfilled shifts for an ALREADY-AUTHORIZED Location Schedule
+ * read (call {@link canViewLocationSchedule} first, as above), shown as the
+ * grid's visible gaps. Every actor allowed to see a department's schedule can
+ * already read its OPEN shifts (STAFF's `shiftReadScope` includes every OPEN
+ * shift), so this widens nothing.
+ */
+export function locationScheduleOpenShiftWhere(
+  departmentId: string,
+  range: { gte: Date; lt: Date }
+): Prisma.ShiftWhereInput {
+  return { departmentId, startsAt: range, status: "OPEN", assignedWorkerId: null };
 }

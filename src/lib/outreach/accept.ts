@@ -38,7 +38,7 @@ export type SubmitBidResult =
         | "SHIFT_ENDED"
         | "INVALID_WINDOW"
         | "POSITION_MISMATCH"
-        | "ACCOUNT_DEACTIVATED";
+        | "CALLED_IN_SICK";
     };
 
 const SOURCE_LABEL: Record<BidSource, string | null> = {
@@ -66,10 +66,14 @@ export async function submitBid(input: SubmitBidInput): Promise<SubmitBidResult>
       endsAt: true,
       roleNeeded: true,
       campaign: { select: { status: true } },
+      coversSickCall: { select: { workerId: true } },
     },
   });
 
   if (!shift) return { ok: false, reason: "SHIFT_NOT_FOUND" };
+  // A cover callout is never sent to the worker who called in sick; this keeps
+  // them from picking it up in the app either.
+  if (shift.coversSickCall?.workerId === input.workerId) return { ok: false, reason: "CALLED_IN_SICK" };
   // Gated on the shift alone, never the campaign: a stopped or exhausted
   // callout keeps taking bids until the shift is awarded or cancelled.
   const acceptance = bidAcceptance(shift);

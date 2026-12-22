@@ -42,7 +42,7 @@ describe("security and QA fixes", () => {
     expect(workerAvailableShiftWhere({ id: "worker", role: "STAFF" }, now)).toEqual({
       AND: [
         { OR: [{ status: "OPEN" }, { assignedWorkerId: "worker" }, { bids: { some: { workerId: "worker" } } }] },
-        { status: "OPEN", endsAt: { gt: now } },
+        { status: "OPEN", endsAt: { gt: now }, NOT: { coversSickCall: { is: { workerId: "worker" } } } },
       ],
     });
   });

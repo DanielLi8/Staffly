@@ -90,6 +90,10 @@
     @apply bg-red-50 text-accent border-accent-200;
   }
 
+  .status-sick-call {
+    @apply bg-amber-50 text-amber-800 border-amber-200;
+  }
+
   .bid-pending {
     @apply bg-slate-100 text-slate-700 border-slate-200;
   }

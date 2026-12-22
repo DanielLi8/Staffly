@@ -133,6 +133,23 @@ export async function notifyWorkerOfCancellation(opts: {
  * A confirmation receipt to the worker themselves after they save an
  * availability change (see `saveAvailability` in `src/app/actions/availability.ts`).
  */
+/**
+ * Tell a worker their shift was recorded as a sick call, so it has left their
+ * schedule. In-app only, like the other schedule-change notices.
+ */
+export async function notifyWorkerOfSickCall(opts: { shift: Shift; workerId: string }): Promise<void> {
+  const { shift, workerId } = opts;
+  await db.notification.create({
+    data: {
+      userId: workerId,
+      type: "SHIFT_SICK_CALL",
+      title: "Sick Call Recorded",
+      message: `Your shift (${shift.title}) on ${hospitalDateTime(shift.startsAt)} was recorded as a sick call and taken off your schedule.`,
+      shiftId: shift.id,
+    },
+  });
+}
+
 export async function notifyWorkerOfAvailabilityUpdate(opts: {
   workerId: string;
   dateLabel: string;

@@ -283,7 +283,9 @@ function BiddingStatus({ data }: { data: FillDashboard }) {
         ? "the shift has been awarded"
         : data.shift.status === "CANCELLED"
           ? "the shift was cancelled"
-          : "the shift is closed";
+          : data.shift.status === "SICK_CALL"
+            ? "the assigned worker called in sick"
+            : "the shift is closed";
   return (
     <div
       role="status"

@@ -255,7 +255,7 @@ Gently rounded and consistent: 6px (`rounded-md`) for buttons and inputs, 12px (
 One person's schedule (`ScheduleTimeGrid` / `ScheduleMonthGrid` in `src/features/schedule/`). Day and Week sit on a real 24-hour axis (22px per hour on a phone, 28px from `sm`), so every block is at its actual start and end; an overnight shift is cut at midnight into two blocks with flat inner edges. Availability is the tint behind the blocks; blocks leave a 10px strip of it showing on their left (3px on a phone). Week keeps all seven columns at 390px by stacking start over end in each block. Month is a calendar of compact chips (start time, plus end time from `xl`) over a thin per-day availability bar. The date heading, prev/next, Today, the view toggle and the page action share one header row (two lines on a phone).
 
 ### Location Schedule grid (signature component)
-Roster rows down the left (sticky staff column), day columns across, one compact "Day 07:00-19:00 / Unit 4B" chip per shift; two shifts in one cell turn the cell amber. Month view collapses to a per-day count heatmap that links to the day.
+Roster rows down the left (sticky staff column), day columns across, one compact "Day 07:00-19:00 / Unit 4B" chip per shift; two shifts in one cell turn the cell amber. Today's column is tinted plum. Open shifts sit in their own row above the roster as dashed clinical-red chips (an unfilled slot is something wrong), and below the roster a scheduled/needed count per shift and role reads short (red tint), covered (green) or over (plum). Times never wrap inside a range ("07:00-15:00" is one unbreakable run). Month view collapses to a per-day count heatmap that links to the day, with open and people-short totals underneath.
 
 ## Do's and Don'ts
 

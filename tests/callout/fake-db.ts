@@ -84,6 +84,12 @@ export interface FakeDecline {
   source: string;
 }
 
+/** A sick call whose cover callout is `coverShiftId`. */
+export interface FakeSickCall {
+  workerId: string;
+  coverShiftId: string;
+}
+
 export interface FakeState {
   shift: FakeShift;
   department: { id: string; name: string; code: string };
@@ -94,6 +100,7 @@ export interface FakeState {
   attempts: FakeAttempt[];
   bids: FakeBid[];
   declines: FakeDecline[];
+  sickCalls: FakeSickCall[];
   activities: { shiftId: string; actorId: string; action: string; details: string }[];
   notifications: { userId: string; type: string; title: string; message: string; shiftId: string }[];
 }
@@ -128,6 +135,7 @@ export function createFakeState(
     attempts: overrides.attempts ?? [],
     bids: overrides.bids ?? [],
     declines: overrides.declines ?? [],
+    sickCalls: overrides.sickCalls ?? [],
     activities: overrides.activities ?? [],
     notifications: overrides.notifications ?? [],
   };
@@ -481,6 +489,12 @@ export function createFakeDb(state: FakeState) {
           (d) => !(d.shiftId === where.shiftId && d.userId === where.userId)
         );
         return { count: before - state.declines.length };
+      },
+    },
+
+    sickCall: {
+      async findUnique({ where }: { where: { coverShiftId: string } }) {
+        return state.sickCalls.find((c) => c.coverShiftId === where.coverShiftId) ?? null;
       },
     },
 
