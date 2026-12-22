@@ -6,16 +6,16 @@ import { canManageShifts } from "@/lib/authz";
 import { managesDepartment } from "@/lib/authz/managed-departments";
 import { getDepartmentIcon } from "@/lib/department-icons";
 import { hospitalDate } from "@/lib/timezone";
-import { loadUnitSchedule } from "@/lib/unit-schedule/load";
-import { parseMonthKey } from "@/lib/unit-schedule/month";
+import { loadUnitPeriod } from "@/lib/unit-schedule/load";
+import { parsePeriodStart } from "@/lib/unit-schedule/period";
 import { UnitScheduleEntry } from "@/features/unit-schedule/unit-schedule-entry";
 
 export const metadata = { title: "Unit Schedule – Staffly" };
 
 /**
- * `/admin/departments/[id]/schedule?month=yyyy-MM` - the monthly schedule
- * entry grid for one unit: nurses down the side, days across, shifts placed
- * straight into the cells, and the needed-vs-scheduled count per role below.
+ * `/admin/departments/[id]/schedule?period=yyyy-MM-dd` - one pay period of
+ * one unit: nurses down the side, 14 days across, shifts placed straight into
+ * the cells, and the needed-vs-scheduled count per role below.
  * An ADMIN for any unit, a MANAGER for the units they manage. Only an ADMIN
  * changes how many people a day needs.
  */
@@ -24,7 +24,7 @@ export default async function UnitSchedulePage({
   searchParams,
 }: {
   params: { id: string };
-  searchParams: { month?: string };
+  searchParams: { period?: string; month?: string };
 }) {
   const session = await getSession();
   if (!session || !canManageShifts(session.user.role)) redirect("/");
@@ -32,8 +32,8 @@ export default async function UnitSchedulePage({
 
   if (!(await managesDepartment(actor, params.id))) notFound();
 
-  const month = parseMonthKey(searchParams.month, hospitalDate(new Date()));
-  const view = await loadUnitSchedule(params.id, month);
+  const periodStart = parsePeriodStart(searchParams, hospitalDate(new Date()));
+  const view = await loadUnitPeriod(params.id, periodStart);
   if (!view) notFound();
 
   const Icon = getDepartmentIcon(view.department.iconKey);

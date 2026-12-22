@@ -2,8 +2,10 @@ import type { AvailabilityStatus, DayOfWeek, ShiftPattern, StaffingRole } from "
 import { db } from "@/lib/db";
 import { addDaysToKey, hospitalDate, hospitalInstant } from "@/lib/timezone";
 import { TEMPLATE_PRESETS } from "@/lib/staffing/templates";
+import { paidHours } from "@/lib/schedule-rules/hours";
 import { monthDayKeys } from "./month";
 import { ROSTER_ROLES } from "@/lib/roles/access-role";
+import { periodDayKeys } from "./period";
 
 /**
  * Everything a unit schedule grid renders for a run of days (a pay period on
@@ -85,6 +87,14 @@ export interface UnitScheduleView extends UnitScheduleDays {
   month: string;
 }
 
+/** One pay period of a unit, with what its people work elsewhere in it. */
+export interface UnitPeriodView extends UnitScheduleDays {
+  /** First day of the period (`yyyy-MM-dd`). */
+  periodStart: string;
+  /** `userId -> paid hours` on other units' shifts starting in the period. Left out when 0. */
+  hoursElsewhere: Record<string, number>;
+}
+
 /**
  * A department created after the templates migration has no shift
  * definitions yet; give it the default ones (idempotent) so it can be
@@ -106,6 +116,35 @@ export async function loadUnitSchedule(
 ): Promise<UnitScheduleView | null> {
   const days = await loadUnitDays(departmentId, monthDayKeys(month), now);
   return days && { ...days, month };
+}
+
+export async function loadUnitPeriod(
+  departmentId: string,
+  periodStart: string,
+  now = new Date()
+): Promise<UnitPeriodView | null> {
+  const dayKeys = periodDayKeys(periodStart);
+  const days = await loadUnitDays(departmentId, dayKeys, now);
+  if (!days) return null;
+
+  // The 75 h line is per person, not per unit, so a total that left these out would mislead.
+  const elsewhere = await db.shift.findMany({
+    where: {
+      assignedWorkerId: { in: days.members.map((m) => m.userId) },
+      departmentId: { not: departmentId },
+      status: { in: ["ASSIGNED", "CLOSED"] },
+      startsAt: {
+        gte: hospitalInstant(dayKeys[0]),
+        lt: hospitalInstant(addDaysToKey(dayKeys[dayKeys.length - 1], 1)),
+      },
+    },
+    select: { assignedWorkerId: true, startsAt: true, endsAt: true },
+  });
+  const hoursElsewhere: Record<string, number> = {};
+  for (const s of elsewhere) {
+    if (s.assignedWorkerId) hoursElsewhere[s.assignedWorkerId] = (hoursElsewhere[s.assignedWorkerId] ?? 0) + paidHours(s);
+  }
+  return { ...days, periodStart, hoursElsewhere };
 }
 
 /** `dayKeys` are consecutive hospital days, first to last. */

@@ -8,7 +8,7 @@ import { ROSTER_ROLES } from "@/lib/roles/access-role";
 
 export const metadata = { title: "Unit Schedule – Staffly" };
 
-/** `/admin/unit-schedule` - pick a unit to enter its monthly schedule. */
+/** `/admin/unit-schedule` - pick a unit to enter its schedule. */
 export default async function UnitScheduleIndexPage() {
   const session = await getSession();
   if (!session || !canManageShifts(session.user.role)) redirect("/");
@@ -31,7 +31,7 @@ export default async function UnitScheduleIndexPage() {
       <div>
         <h1 className="page-title">Unit Schedule</h1>
         <p className="mt-1 max-w-xl text-sm text-neutral-500">
-          See a whole unit&apos;s month at once: who is scheduled, who is available, and how many RNs, RPNs and
+          See a whole unit&apos;s pay period at once: who is scheduled, who is available, and how many RNs, RPNs and
           healthcare aides each day still needs.
         </p>
       </div>
