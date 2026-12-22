@@ -96,12 +96,14 @@ export function CountCell({
   label,
   editable,
   today,
+  className,
   onEdit,
 }: {
   cell: NeedCell;
   label: string;
   editable: boolean;
   today: boolean;
+  className?: string;
   onEdit: () => void;
 }) {
   const status = needStatus(cell);
@@ -122,7 +124,7 @@ export function CountCell({
     </span>
   );
   return (
-    <td className={cn("p-0.5", today && "bg-primary-50/70")}>
+    <td className={cn("p-0.5", today && "bg-primary-50/70", className)}>
       {editable ? (
         <button
           type="button"
