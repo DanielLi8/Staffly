@@ -17,9 +17,9 @@ import { as, cleanup, createFixtures, createShift, ROUNDS, wins, type RaceFixtur
  * Callout cascade races against real Postgres (R5-R7, R16 in the plan): Stop
  * vs Advance, two Advances, the engine and a scheduler dispatching at once, and
  * the past-start reminder. The fixture workers are taken out of the shift's
- * department and hold no other shifts, so the cascade's tier 2 (other units,
- * straight time) is exactly them, and tiers 1 and 3 are empty unless a test
- * puts them back in the department; in-app outreach is a Notification
+ * department and hold no other shifts, so the cascade's tier 2 (everyone
+ * else at straight time) is exactly them, and tiers 1 and 3 are empty unless a
+ * test puts them back in the department as available; in-app outreach is a Notification
  * per contacted worker, which is what "contacted twice" is counted by.
  */
 
@@ -137,12 +137,20 @@ describe("R7: the same tier dispatched twice at once (engine retry, concurrent a
   });
 
   it("the held-back opening tier goes out exactly once when two callers dispatch it", async () => {
-    // Put the fixture workers in the shift's unit (tier 1) so tier 1 is not skipped.
+    // Put the fixture workers in the shift's unit, available for it (tier 1), so tier 1 is not skipped.
     await db.departmentMembership.createMany({
       data: f.workers.map((w) => ({ departmentId: f.departmentId, userId: w.id, title: "RN" })),
     });
     for (let round = 0; round < ROUNDS; round++) {
       const shift = await runningCampaign({ tier1DispatchAt: new Date(Date.now() - 1000) });
+      await db.availability.createMany({
+        data: f.workers.map((w) => ({
+          userId: w.id,
+          startsAt: shift.startsAt,
+          endsAt: shift.endsAt,
+          status: "AVAILABLE" as const,
+        })),
+      });
       const engine = { actorId: f.sarah.id, automatic: true };
 
       await Promise.all([dispatchOpeningTier(shift.id, engine), dispatchOpeningTier(shift.id, engine)]);

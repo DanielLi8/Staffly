@@ -7,7 +7,7 @@ import {
   type CandidateShift,
 } from "@/lib/schedule-rules";
 import { hospitalInstant } from "@/lib/timezone";
-import { DAY, EVENING, NIGHT, NOW, candidate, everyOtherDay12h, shift } from "./fixtures";
+import { DAY, EVENING, NIGHT, NOW, candidate, everyOtherDay12h, shift, sixtyNineHours } from "./fixtures";
 
 const CONTEXTS: ScheduleContext[] = ["PLANNING", "AWARD", "POST_PUBLISH_OVERRIDE"];
 
@@ -194,11 +194,11 @@ describe("PAY_PERIOD_HOURS and pay type", () => {
       payType: "STRAIGHT",
       label: "Straight time",
       overtimeHours: 0,
-      reasons: ["34.5 → 42 h of 75 h - pay period Oct 18-31"],
+      reasons: ["33.75 → 41.25 h of 75 h - pay period Oct 18-31"],
     });
   });
 
-  const at67_5 = [...everyOtherDay12h(5), shift("short", "2026-10-28", [7, 17.5])]; // 57.5 + 10 = 67.5 paid h
+  const at67_5 = everyOtherDay12h(6); // 6 x 11.25 paid h
 
   it("is straight time when the shift lands exactly on 75 h (only going over counts)", () => {
     const result = evaluate(candidate("2026-10-30", DAY), { shifts: at67_5 });
@@ -230,20 +230,20 @@ describe("PAY_PERIOD_HOURS and pay type", () => {
   });
 
   it("counts only the hours past the line as overtime", () => {
-    const result = evaluate(candidate("2026-10-30", DAY), { shifts: everyOtherDay12h(6) }); // 69 + 7.5
+    const result = evaluate(candidate("2026-10-30", DAY), { shifts: sixtyNineHours() }); // 69 + 7.5
     expect(result.payType.overtimeHours).toBe(1.5);
     expect(result.payType.reasons).toEqual(["would reach 76.5 h of 75 h - pay period Oct 18-31"]);
   });
 
   it("makes the whole shift overtime when already at or over the line", () => {
-    const shifts = [...everyOtherDay12h(6), shift("d29", "2026-10-29", DAY)]; // 76.5 h
+    const shifts = [...sixtyNineHours(), shift("d30", "2026-10-30", DAY)]; // 76.5 h
     const result = evaluate(candidate("2026-10-31", DAY), { shifts });
     expect(result.payType.overtimeHours).toBe(7.5);
     expect(result.payType.reasons).toEqual(["already at 76.5 h of 75 h, so all 7.5 h are overtime - pay period Oct 18-31"]);
   });
 
   it("blocks pay-period overtime while PLANNING (a schedule is never first posted with overtime)", () => {
-    const result = evaluate(candidate("2026-10-30", DAY), { shifts: everyOtherDay12h(6) }, "PLANNING");
+    const result = evaluate(candidate("2026-10-30", DAY), { shifts: sixtyNineHours() }, "PLANNING");
     expect(result.blocked).toBe(true);
     expect(result.issues[0]).toMatchObject({
       rule: "PAY_PERIOD_HOURS",
@@ -253,7 +253,7 @@ describe("PAY_PERIOD_HOURS and pay type", () => {
   });
 
   it.each(["AWARD", "POST_PUBLISH_OVERRIDE"] as const)("allows overtime without a reason in %s", (context) => {
-    const result = evaluate(candidate("2026-10-30", DAY), { shifts: everyOtherDay12h(6) }, context);
+    const result = evaluate(candidate("2026-10-30", DAY), { shifts: sixtyNineHours() }, context);
     expect(result.blocked).toBe(false);
     expect(result.needsReason).toBe(false);
     expect(result.payType.payType).toBe("OVERTIME");
@@ -261,7 +261,7 @@ describe("PAY_PERIOD_HOURS and pay type", () => {
 
   it("counts the 9 h fall-back night in the pay period it starts in", () => {
     // Sat Oct 31 23:00 EDT -> Sun Nov 1 07:00 EST = 9 h, in Oct 18-31.
-    const shifts = [...everyOtherDay12h(5), shift("short", "2026-10-28", [7, 17])]; // 67 h
+    const shifts = [...everyOtherDay12h(5), shift("short", "2026-10-28", [7, 18.25])]; // 67 h
     const night = candidate("2026-10-31", NIGHT);
     expect((night.endsAt.getTime() - night.startsAt.getTime()) / 3_600_000).toBe(9);
     const result = evaluate(night, { shifts });
@@ -275,7 +275,7 @@ describe("PAY_PERIOD_HOURS and pay type", () => {
   });
 
   it("counts hours worked in other departments", () => {
-    const shifts = everyOtherDay12h(6).map((s) => ({ ...s, departmentId: "surg" }));
+    const shifts = sixtyNineHours().map((s) => ({ ...s, departmentId: "surg" }));
     expect(evaluate(candidate("2026-10-30", DAY), { shifts }).payType.payType).toBe("OVERTIME");
   });
 
@@ -314,7 +314,7 @@ describe("PAY_PERIOD_HOURS and pay type", () => {
   });
 
   it("lists every overtime cause", () => {
-    const shifts = [...everyOtherDay12h(5), shift("s28", "2026-10-28", [7, 14]), shift("e30", "2026-10-30", EVENING)]; // 71.5 h
+    const shifts = [...everyOtherDay12h(5), shift("s28", "2026-10-28", [7, 15.25]), shift("e30", "2026-10-30", EVENING)]; // 71.5 h
     const result = evaluate(candidate("2026-10-30", DAY), { shifts });
     expect(result.payType.reasons).toEqual([
       "would reach 79 h of 75 h - pay period Oct 18-31",
