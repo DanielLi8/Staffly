@@ -11,9 +11,12 @@ import { ScrollAreaX } from "@/components/ui/scroll-area-x";
 import { STAFFING_ROLES, STAFFING_ROLE_LABEL, STAFFING_ROLE_NAME } from "@/lib/staffing/roles";
 import { buildTargetBook } from "@/lib/staffing/targets";
 import { activeTemplates, formatTemplateRange, templateDisplayName } from "@/lib/staffing/templates";
-import { buildNeedRows, needStatus, rolesToShow, type NeedCell } from "@/lib/staffing/needs";
+import { buildNeedRows, needStatus, type NeedCell } from "@/lib/staffing/needs";
 import { formatDayKey } from "@/lib/staffing/audit";
 import { buildUnitRows, shiftCode, shiftsByMemberDay, type UnitShift } from "@/lib/unit-schedule/grid";
+import { availabilityByMemberDay, type DayAvailability } from "@/lib/unit-schedule/availability";
+import { CONFLICT_LABELS_ADMIN, shiftAvailabilityConflict } from "@/lib/availability/conflicts";
+import { AVAILABILITY_TINT } from "@/features/schedule/schedule-visuals";
 import { addMonths, monthLabel } from "@/lib/unit-schedule/month";
 import type { UnitScheduleTemplate, UnitScheduleView } from "@/lib/unit-schedule/load";
 import { placeUnitShift, removeUnitShift, setUnitNeed } from "@/app/actions/unit-schedule";
@@ -81,7 +84,27 @@ export function UnitScheduleEntry({ view }: { view: UnitScheduleView }) {
       }),
     [view.dayKeys, active, book, shifts]
   );
-  const roles = useMemo(() => rolesToShow(allNeedRows), [allNeedRows]);
+
+  const availabilityRows = useMemo(
+    () => view.availability.map((a) => ({ ...a, startsAt: new Date(a.startsAt), endsAt: new Date(a.endsAt) })),
+    [view.availability]
+  );
+  const availability = useMemo(
+    () => availabilityByMemberDay(availabilityRows, view.dayKeys, active),
+    [availabilityRows, view.dayKeys, active]
+  );
+  /** Shift id -> why it clashes with what its worker declared. */
+  const conflicts = useMemo(() => {
+    const byUser = new Map<string, typeof availabilityRows>();
+    for (const r of availabilityRows) byUser.set(r.userId, [...(byUser.get(r.userId) ?? []), r]);
+    const out = new Map<string, string>();
+    for (const s of shifts) {
+      const theirs = s.assignedWorkerId ? byUser.get(s.assignedWorkerId) : undefined;
+      const conflict = theirs && s.status === "ASSIGNED" ? shiftAvailabilityConflict(s, theirs) : null;
+      if (conflict) out.set(s.id, CONFLICT_LABELS_ADMIN[conflict]);
+    }
+    return out;
+  }, [shifts, availabilityRows]);
 
   const [pending, setPending] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -425,6 +448,8 @@ export function UnitScheduleEntry({ view }: { view: UnitScheduleView }) {
                           past={d < view.today}
                           today={d === view.today}
                           shifts={byDay?.get(d) ?? []}
+                          availability={availability.get(row.member.userId)?.get(d) ?? null}
+                          conflicts={conflicts}
                           templates={view.templates}
                           brushCode={brushTemplate?.code ?? null}
                           removing={brush === REMOVE}
@@ -462,7 +487,7 @@ export function UnitScheduleEntry({ view }: { view: UnitScheduleView }) {
                     </th>
                   </tr>
                   {allNeedRows
-                    .filter((r) => r.template.id === template.id && roles.includes(r.role))
+                    .filter((r) => r.template.id === template.id)
                     .map((r) => (
                       <tr key={r.role}>
                         <th
@@ -470,6 +495,7 @@ export function UnitScheduleEntry({ view }: { view: UnitScheduleView }) {
                           className="sticky left-0 z-10 border-r border-neutral-100 bg-white px-3 py-0.5 text-left text-sm font-medium text-neutral-700"
                         >
                           {STAFFING_ROLE_LABEL[r.role]}
+                          {r.role === "PSW" && <span className="text-2xs font-normal text-neutral-600"> (aide)</span>}
                         </th>
                         {view.dayKeys.map((d) => {
                           const cell = r.cells.get(d)!;
@@ -500,6 +526,7 @@ export function UnitScheduleEntry({ view }: { view: UnitScheduleView }) {
         </ScrollAreaX>
       </div>
 
+      <GridLegend shiftNames={active.map((t) => t.label)} />
       <CountLegend />
 
       {reasonPrompt && (
@@ -570,6 +597,8 @@ function EntryCell({
   past,
   today,
   shifts,
+  availability,
+  conflicts,
   templates,
   brushCode,
   removing,
@@ -581,6 +610,8 @@ function EntryCell({
   past: boolean;
   today: boolean;
   shifts: UnitShift[];
+  availability: DayAvailability | null;
+  conflicts: ReadonlyMap<string, string>;
   templates: UnitScheduleTemplate[];
   brushCode: string | null;
   removing: boolean;
@@ -593,6 +624,8 @@ function EntryCell({
   const actionable = !past && (removing ? hasAssigned : true);
   const what = codes.length ? codes.map((c) => c.code).join(" and ") : "nothing scheduled";
   const action = past ? "past day" : removing ? (hasAssigned ? "tap to remove" : "") : `tap to place ${brushCode}`;
+  const conflict = shifts.map((s) => conflicts.get(s.id)).find(Boolean);
+  const notes = [availability?.label, conflict].filter(Boolean).join(", ");
 
   return (
     <td
@@ -602,22 +635,26 @@ function EntryCell({
         type="button"
         disabled={!actionable || pending}
         onClick={() => onActivate(shifts)}
-        aria-label={`${name}, ${formatDayKey(date)}: ${what}${action ? `, ${action}` : ""}`}
+        aria-label={`${name}, ${formatDayKey(date)}: ${what}${notes ? `, ${notes}` : ""}${action ? `, ${action}` : ""}`}
+        title={notes || undefined}
         className={cn(
-          "group relative flex h-10 w-full flex-col items-center justify-center gap-0.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:cursor-default",
-          multiple && "ring-1 ring-inset ring-amber-400",
+          "group relative flex h-10 w-full flex-col items-center justify-center gap-0.5 overflow-hidden rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:cursor-default",
           actionable && !codes.length && "hover:bg-primary-50",
           actionable && removing && "hover:bg-neutral-100"
         )}
       >
+        {availability && <AvailabilityTint marks={availability.marks} />}
+        {(multiple || conflict) && (
+          <span className="absolute inset-0 rounded-md ring-1 ring-inset ring-amber-400" aria-hidden />
+        )}
         {pending ? (
-          <Loader2 className="h-4 w-4 animate-spin text-primary-700 motion-reduce:animate-none" aria-hidden />
+          <Loader2 className="relative h-4 w-4 animate-spin text-primary-700 motion-reduce:animate-none" aria-hidden />
         ) : codes.length ? (
           codes.map((c) => (
             <span
               key={c.shift.id}
               className={cn(
-                "inline-flex min-w-[1.75rem] max-w-full items-center justify-center truncate rounded px-1 font-bold leading-5",
+                "relative inline-flex min-w-[1.75rem] max-w-full items-center justify-center truncate rounded px-1 font-bold leading-5",
                 c.templateMatch ? "text-xs" : "text-2xs",
                 multiple && "leading-4",
                 c.shift.status !== "ASSIGNED"
@@ -635,7 +672,7 @@ function EntryCell({
           actionable &&
           brushCode && (
             <span
-              className="text-xs font-bold text-primary-500 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
+              className="relative text-xs font-bold text-primary-500 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
               aria-hidden
             >
               {brushCode}
@@ -644,6 +681,43 @@ function EntryCell({
         )}
       </button>
     </td>
+  );
+}
+
+/**
+ * A day's declared availability behind the cell: one strip per shift of the
+ * unit's pattern, left to right (Day | Evening | Night), so "days only" reads
+ * at a glance and a whole-day declaration fills the cell.
+ */
+function AvailabilityTint({ marks }: { marks: DayAvailability["marks"] }) {
+  return (
+    <span className="absolute inset-0 flex" aria-hidden>
+      {marks.map((mark, i) => (
+        <span key={i} data-availability={mark} className={cn("flex-1", mark !== "NONE" && AVAILABILITY_TINT[mark])} />
+      ))}
+    </span>
+  );
+}
+
+function GridLegend({ shiftNames }: { shiftNames: string[] }) {
+  const swatch = "h-5 w-8 rounded border border-neutral-200";
+  return (
+    <ul className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-neutral-600" aria-label="Availability legend">
+      <li className="flex items-center gap-1.5">
+        <span className={cn(swatch, AVAILABILITY_TINT.AVAILABLE)} aria-hidden /> Available
+      </li>
+      <li className="flex items-center gap-1.5">
+        <span className={cn(swatch, AVAILABILITY_TINT.UNAVAILABLE)} aria-hidden /> Not available
+      </li>
+      <li className="flex items-center gap-1.5">
+        <span className={cn(swatch, "bg-white")} aria-hidden /> Nothing entered
+      </li>
+      <li className="flex items-center gap-1.5">
+        <span className={cn(swatch, "border-0 bg-white ring-1 ring-inset ring-amber-400")} aria-hidden /> Two shifts, or
+        outside their availability
+      </li>
+      <li>Each day is split left to right: {shiftNames.join(", ")}.</li>
+    </ul>
   );
 }
 

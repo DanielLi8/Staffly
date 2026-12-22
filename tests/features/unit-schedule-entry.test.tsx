@@ -49,6 +49,7 @@ function view(): UnitScheduleView {
         version: 3,
       },
     ],
+    availability: [],
   };
 }
 
@@ -136,6 +137,31 @@ describe("UnitScheduleEntry", () => {
       reason: null,
       expected: null,
     });
+  });
+
+  it("shows declared availability per shift, and flags a shift outside it", () => {
+    const v = view();
+    v.availability = [
+      { userId: "ben", startsAt: iso("2030-01-08", 420), endsAt: iso("2030-01-08", 900), status: "AVAILABLE" },
+      { userId: "ana", startsAt: iso("2030-01-08", 0), endsAt: iso("2030-01-08", 1440), status: "UNAVAILABLE" },
+    ];
+    render(<UnitScheduleEntry view={v} />);
+    const ben = screen.getByRole("button", {
+      name: "Ben Ito, Tue, Jan 8: nothing scheduled, available 07:00-15:00, tap to place D",
+    });
+    const marks = Array.from(ben.querySelectorAll("[data-availability]")).map((m) => m.getAttribute("data-availability"));
+    expect(marks).toEqual(["AVAILABLE", "NONE", "NONE"]);
+    expect(
+      screen.getByRole("button", {
+        name: "Ana Reyes, Tue, Jan 8: D, not available all day, marked not available during this shift, tap to place D",
+      })
+    ).toBeInTheDocument();
+  });
+
+  it("always counts RN, RPN and PSW, even where the unit has no target for one", () => {
+    render(<UnitScheduleEntry view={view()} />);
+    expect(count(/^Day RPN on Tue, Jan 8:/)).toMatch(/0 scheduled of 0 needed/);
+    expect(count(/^Day PSW on Tue, Jan 8:/)).toMatch(/0 scheduled of 0 needed/);
   });
 
   it("keeps past days read-only", () => {
