@@ -33,7 +33,7 @@ export function DashboardClient({ userName, role, viewMode, children }: Dashboar
 
   // The month entry grid needs every day of the month side by side, so it
   // gets a wider column than the rest of the app.
-  const wide = /^\/admin\/departments\/[^/]+\/schedule$/.test(pathname);
+  const wide = /^\/admin\/departments\/[^/]+\/(schedule|planner)$/.test(pathname);
 
   return (
     <div className="flex min-h-screen flex-col bg-staffly-bg">

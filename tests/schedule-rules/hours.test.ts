@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { consecutiveDayStreak, payPeriodHours, windowHours } from "@/lib/schedule-rules/hours";
+import { consecutiveDayStreak, paidHours, payPeriodHours, windowHours } from "@/lib/schedule-rules/hours";
 import { DAY, NIGHT, shift } from "./fixtures";
 
 describe("windowHours", () => {
@@ -23,6 +23,17 @@ describe("windowHours", () => {
   });
 });
 
+describe("paidHours", () => {
+  it("takes the unpaid half hour off an 8 h shift, and off longer ones", () => {
+    expect(paidHours(shift("d", "2026-10-20", DAY))).toBe(7.5);
+    expect(paidHours(shift("d", "2026-10-20", [7, 19]))).toBe(11.5);
+  });
+
+  it("pays a short partial in full", () => {
+    expect(paidHours(shift("d", "2026-10-20", [7, 12]))).toBe(5);
+  });
+});
+
 describe("payPeriodHours", () => {
   it("sums only shifts starting in the same pay period", () => {
     const shifts = [
@@ -30,8 +41,8 @@ describe("payPeriodHours", () => {
       shift("b", "2026-10-31", NIGHT), // starts in Oct 18-31, runs into Nov 1
       shift("c", "2026-11-01", DAY),
     ];
-    expect(payPeriodHours(shifts, new Date("2026-10-25T12:00:00Z"))).toBe(17);
-    expect(payPeriodHours(shifts, new Date("2026-11-05T12:00:00Z"))).toBe(8);
+    expect(payPeriodHours(shifts, new Date("2026-10-25T12:00:00Z"))).toBe(16);
+    expect(payPeriodHours(shifts, new Date("2026-11-05T12:00:00Z"))).toBe(7.5);
   });
 });
 

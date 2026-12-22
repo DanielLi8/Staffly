@@ -1,25 +1,24 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Eraser, Loader2, SlidersHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { dayKeyToLocalDate } from "@/lib/timezone";
 import { Toast, type ToastMessage } from "@/components/ui/toast";
-import { ScrollAreaX } from "@/components/ui/scroll-area-x";
-import { STAFFING_ROLES, STAFFING_ROLE_LABEL, STAFFING_ROLE_NAME } from "@/lib/staffing/roles";
+import { STAFFING_ROLES } from "@/lib/staffing/roles";
 import { buildTargetBook } from "@/lib/staffing/targets";
 import { activeTemplates, formatTemplateRange, templateDisplayName } from "@/lib/staffing/templates";
-import { buildNeedRows, needStatus, type NeedCell } from "@/lib/staffing/needs";
+import { buildNeedRows } from "@/lib/staffing/needs";
 import { formatDayKey } from "@/lib/staffing/audit";
 import { buildUnitRows, shiftCode, shiftsByMemberDay, type UnitShift } from "@/lib/unit-schedule/grid";
 import { availabilityByMemberDay, type DayAvailability } from "@/lib/unit-schedule/availability";
 import { CONFLICT_LABELS_ADMIN, shiftAvailabilityConflict } from "@/lib/availability/conflicts";
-import { AVAILABILITY_TINT } from "@/features/schedule/schedule-visuals";
 import { addMonths, monthLabel } from "@/lib/unit-schedule/month";
 import type { UnitScheduleTemplate, UnitScheduleView } from "@/lib/unit-schedule/load";
 import { placeUnitShift, removeUnitShift, setUnitNeed } from "@/app/actions/unit-schedule";
+import { AvailabilityTint, BrushChip, CountLegend, GridLegend } from "./grid-parts";
+import { UnitMonthTable } from "./month-table";
 import { NeedEditor, type NeedEditTarget } from "./need-editor";
 import { ReasonDialog, type ReasonPrompt } from "./reason-dialog";
 
@@ -33,8 +32,6 @@ function toShifts(view: UnitScheduleView): UnitShift[] {
     endsAt: new Date(s.endsAt),
   }));
 }
-
-const WEEKDAY_LETTER = ["S", "M", "T", "W", "T", "F", "S"];
 
 /**
  * The monthly unit schedule entry grid. Nurses down the side, days across;
@@ -259,20 +256,8 @@ export function UnitScheduleEntry({
     }
   }
 
-  // On a phone the month scrolls sideways; open it on today, not on the 1st.
-  const gridRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const todayHeader = gridRef.current?.querySelector<HTMLElement>("[data-today]");
-    const scroller = todayHeader?.closest<HTMLElement>(".overflow-x-auto");
-    if (!todayHeader || !scroller) return;
-    const staffCol = scroller.querySelector<HTMLElement>("thead th")?.offsetWidth ?? 0;
-    scroller.scrollLeft = Math.max(0, todayHeader.offsetLeft - staffCol - todayHeader.offsetWidth);
-  }, [view.month]);
-
   const monthHref = (month: string) => `/admin/departments/${view.department.id}/schedule?month=${month}`;
   const thisMonth = view.today.slice(0, 7);
-  const colCount = view.dayKeys.length + 1;
-
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -345,193 +330,32 @@ export function UnitScheduleEntry({
         </p>
       </div>
 
-      <div ref={gridRef}>
-        <ScrollAreaX
-          label={`${view.department.name} schedule for ${monthLabel(view.month)}`}
-          className="card-base overflow-hidden [--staff-col:120px] sm:[--staff-col:184px]"
-        >
-          <table
-            className="w-full table-fixed border-separate border-spacing-0 text-sm"
-            style={{
-              minWidth: `calc(var(--staff-col) + ${view.dayKeys.length} * 38px)`,
-            }}
-          >
-            <colgroup>
-              <col style={{ width: "var(--staff-col)" }} />
-              {view.dayKeys.map((d) => (
-                <col key={d} />
-              ))}
-            </colgroup>
-            <thead>
-              <tr>
-                <th
-                  scope="col"
-                  className="sticky left-0 z-20 border-b border-r border-neutral-200 bg-neutral-50 px-3 py-2 text-left text-xs font-medium text-neutral-600"
-                >
-                  Staff
-                </th>
-                {view.dayKeys.map((d) => {
-                  const date = dayKeyToLocalDate(d);
-                  const weekend = date.getDay() === 0 || date.getDay() === 6;
-                  const today = d === view.today;
-                  return (
-                    <th
-                      key={d}
-                      scope="col"
-                      aria-label={formatDayKey(d)}
-                      data-today={today || undefined}
-                      className={cn(
-                        "border-b border-neutral-200 px-0 py-1.5 text-center font-normal",
-                        today ? "bg-primary-100" : weekend ? "bg-neutral-100" : "bg-neutral-50"
-                      )}
-                    >
-                      <span
-                        className={cn("block text-2xs", today ? "font-semibold text-primary-800" : "text-neutral-600")}
-                      >
-                        {WEEKDAY_LETTER[date.getDay()]}
-                      </span>
-                      <span
-                        className={cn(
-                          "block text-sm tabular-nums",
-                          today ? "font-bold text-primary-900" : "font-semibold text-neutral-900"
-                        )}
-                      >
-                        {date.getDate()}
-                      </span>
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.length === 0 && (
-                <tr>
-                  <td colSpan={colCount} className="px-4 py-8 text-center text-sm text-neutral-600">
-                    Nobody is on this unit&apos;s roster yet.
-                  </td>
-                </tr>
-              )}
-              {rows.map((row, i) => {
-                const groupStart = i === 0 || rows[i - 1].role !== row.role;
-                const byDay = byMemberDay.get(row.member.userId);
-                return (
-                  <Fragment key={row.member.userId}>
-                    {groupStart && (
-                      <tr>
-                        <th
-                          scope="colgroup"
-                          colSpan={colCount}
-                          className="border-b border-neutral-200 bg-white px-3 pb-1 pt-3 text-left text-xs font-semibold text-neutral-700"
-                        >
-                          <span className="sticky left-3">
-                            {row.role ? STAFFING_ROLE_NAME[row.role] : "Other positions"}
-                          </span>
-                        </th>
-                      </tr>
-                    )}
-                    <tr>
-                      <th
-                        scope="row"
-                        className="sticky left-0 z-10 border-b border-r border-neutral-100 bg-white px-3 py-1 text-left font-normal"
-                      >
-                        <span className="block truncate text-sm font-medium text-neutral-900" title={row.member.name}>
-                          {row.member.name}
-                        </span>
-                        <span className="block truncate text-2xs text-neutral-600">
-                          {[
-                            row.role ? STAFFING_ROLE_LABEL[row.role] : row.member.position,
-                            row.member.isTeamLead && "Lead",
-                          ]
-                            .filter(Boolean)
-                            .join(", ") || row.member.title}
-                          {!row.member.onRoster && ", float"}
-                        </span>
-                      </th>
-                      {view.dayKeys.map((d) => (
-                        <EntryCell
-                          key={d}
-                          name={row.member.name}
-                          date={d}
-                          past={d < view.today}
-                          today={d === view.today}
-                          shifts={byDay?.get(d) ?? []}
-                          availability={availability.get(row.member.userId)?.get(d) ?? null}
-                          conflicts={conflicts}
-                          templates={view.templates}
-                          brushCode={brushTemplate?.code ?? null}
-                          removing={brush === REMOVE}
-                          pending={pending.has(`${row.member.userId}|${d}`)}
-                          onActivate={(cellShifts) => onCell(row.member.userId, d, cellShifts)}
-                        />
-                      ))}
-                    </tr>
-                  </Fragment>
-                );
-              })}
-            </tbody>
-            <tfoot>
-              <tr>
-                <th
-                  scope="colgroup"
-                  colSpan={colCount}
-                  className="border-y border-neutral-200 bg-neutral-50 px-3 py-2 text-left text-sm font-semibold text-neutral-900"
-                >
-                  <span className="sticky left-3">Scheduled / needed</span>
-                </th>
-              </tr>
-              {active.map((template) => (
-                <Fragment key={template.id}>
-                  <tr>
-                    <th
-                      scope="colgroup"
-                      colSpan={colCount}
-                      className="bg-white px-3 pb-0.5 pt-2 text-left text-xs font-normal text-neutral-600"
-                    >
-                      <span className="sticky left-3">
-                        <span className="font-semibold text-neutral-800">{template.label}</span>{" "}
-                        <span className="tabular-nums">{formatTemplateRange(template)}</span>
-                      </span>
-                    </th>
-                  </tr>
-                  {allNeedRows
-                    .filter((r) => r.template.id === template.id)
-                    .map((r) => (
-                      <tr key={r.role}>
-                        <th
-                          scope="row"
-                          className="sticky left-0 z-10 border-r border-neutral-100 bg-white px-3 py-0.5 text-left text-sm font-medium text-neutral-700"
-                        >
-                          {STAFFING_ROLE_LABEL[r.role]}
-                          {r.role === "PSW" && <span className="text-2xs font-normal text-neutral-600"> (aide)</span>}
-                        </th>
-                        {view.dayKeys.map((d) => {
-                          const cell = r.cells.get(d)!;
-                          return (
-                            <CountCell
-                              key={d}
-                              cell={cell}
-                              label={`${template.label} ${STAFFING_ROLE_LABEL[r.role]} on ${formatDayKey(d)}`}
-                              editable={canEditNeeds && d >= view.today}
-                              today={d === view.today}
-                              onEdit={() =>
-                                setNeedEdit({
-                                  template,
-                                  role: r.role,
-                                  date: d,
-                                  cell,
-                                })
-                              }
-                            />
-                          );
-                        })}
-                      </tr>
-                    ))}
-                </Fragment>
-              ))}
-            </tfoot>
-          </table>
-        </ScrollAreaX>
-      </div>
+      <UnitMonthTable
+        label={`${view.department.name} schedule for ${monthLabel(view.month)}`}
+        dayKeys={view.dayKeys}
+        today={view.today}
+        rows={rows}
+        templates={active}
+        needRows={allNeedRows}
+        onEditNeed={canEditNeeds ? setNeedEdit : undefined}
+        renderCell={(member, d) => (
+          <EntryCell
+            key={d}
+            name={member.name}
+            date={d}
+            past={d < view.today}
+            today={d === view.today}
+            shifts={byMemberDay.get(member.userId)?.get(d) ?? []}
+            availability={availability.get(member.userId)?.get(d) ?? null}
+            conflicts={conflicts}
+            templates={view.templates}
+            brushCode={brushTemplate?.code ?? null}
+            removing={brush === REMOVE}
+            pending={pending.has(`${member.userId}|${d}`)}
+            onActivate={(cellShifts) => onCell(member.userId, d, cellShifts)}
+          />
+        )}
+      />
 
       <GridLegend shiftNames={active.map((t) => t.label)} />
       <CountLegend editable={canEditNeeds} />
@@ -557,44 +381,6 @@ export function UnitScheduleEntry({
       )}
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
-  );
-}
-
-function BrushChip({
-  template,
-  selected,
-  onSelect,
-}: {
-  template: UnitScheduleTemplate;
-  selected: boolean;
-  onSelect: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      onClick={onSelect}
-      className={cn(
-        "inline-flex h-10 items-center gap-2 rounded-full border pl-1.5 pr-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500",
-        selected
-          ? "border-primary-700 bg-primary-700 text-white"
-          : "border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50"
-      )}
-    >
-      <span
-        className={cn(
-          "inline-flex h-7 min-w-[1.75rem] items-center justify-center rounded-full px-1.5 text-xs font-bold",
-          selected ? "bg-white/20 text-white" : "bg-primary-50 text-primary-800"
-        )}
-      >
-        {template.code}
-      </span>
-      <span className="font-medium">{templateDisplayName(template)}</span>
-      <span className={cn("hidden tabular-nums sm:inline", selected ? "text-white/80" : "text-neutral-600")}>
-        {formatTemplateRange(template)}
-      </span>
-    </button>
   );
 }
 
@@ -688,125 +474,5 @@ function EntryCell({
         )}
       </button>
     </td>
-  );
-}
-
-/**
- * A day's declared availability behind the cell: one strip per shift of the
- * unit's pattern, left to right (Day | Evening | Night), so "days only" reads
- * at a glance and a whole-day declaration fills the cell.
- */
-function AvailabilityTint({ marks }: { marks: DayAvailability["marks"] }) {
-  return (
-    <span className="absolute inset-0 flex" aria-hidden>
-      {marks.map((mark, i) => (
-        <span key={i} data-availability={mark} className={cn("flex-1", mark !== "NONE" && AVAILABILITY_TINT[mark])} />
-      ))}
-    </span>
-  );
-}
-
-function GridLegend({ shiftNames }: { shiftNames: string[] }) {
-  const swatch = "h-5 w-8 rounded border border-neutral-200";
-  return (
-    <ul className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-neutral-600" aria-label="Availability legend">
-      <li className="flex items-center gap-1.5">
-        <span className={cn(swatch, AVAILABILITY_TINT.AVAILABLE)} aria-hidden /> Available
-      </li>
-      <li className="flex items-center gap-1.5">
-        <span className={cn(swatch, AVAILABILITY_TINT.UNAVAILABLE)} aria-hidden /> Not available
-      </li>
-      <li className="flex items-center gap-1.5">
-        <span className={cn(swatch, "bg-white")} aria-hidden /> Nothing entered
-      </li>
-      <li className="flex items-center gap-1.5">
-        <span className={cn(swatch, "border-0 bg-white ring-1 ring-inset ring-amber-400")} aria-hidden /> Two shifts, or
-        outside their availability
-      </li>
-      <li>Each day is split left to right: {shiftNames.join(", ")}.</li>
-    </ul>
-  );
-}
-
-const COUNT_TONE: Record<ReturnType<typeof needStatus>, string> = {
-  SHORT: "bg-accent-50 text-accent-700",
-  MET: "bg-emerald-50 text-emerald-800",
-  OVER: "bg-primary-50 text-primary-800",
-  NONE: "text-neutral-500",
-};
-
-function CountCell({
-  cell,
-  label,
-  editable,
-  today,
-  onEdit,
-}: {
-  cell: NeedCell;
-  label: string;
-  editable: boolean;
-  today: boolean;
-  onEdit: () => void;
-}) {
-  const status = needStatus(cell);
-  const text = `${label}: ${cell.scheduled} scheduled of ${cell.needed} needed${cell.open ? `, ${cell.open} open` : ""}${
-    cell.overridden ? `, changed from the usual ${cell.usual}` : ""
-  }`;
-  const body = (
-    <span
-      className={cn(
-        "relative flex h-8 w-full items-center justify-center rounded text-2xs font-semibold tabular-nums",
-        COUNT_TONE[status]
-      )}
-    >
-      {status === "NONE" ? "-" : `${cell.scheduled}/${cell.needed}`}
-      {cell.overridden && (
-        <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-primary-600" aria-hidden />
-      )}
-    </span>
-  );
-  return (
-    <td className={cn("p-0.5", today && "bg-primary-50/70")}>
-      {editable ? (
-        <button
-          type="button"
-          onClick={onEdit}
-          aria-label={`${text}. Change needed`}
-          title={text}
-          className="block w-full rounded transition-shadow hover:ring-1 hover:ring-primary-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-        >
-          {body}
-        </button>
-      ) : (
-        <span title={text} aria-label={text} className="block">
-          {body}
-        </span>
-      )}
-    </td>
-  );
-}
-
-function CountLegend({ editable }: { editable: boolean }) {
-  const swatch =
-    "inline-flex h-5 min-w-[2rem] items-center justify-center rounded px-1 text-2xs font-semibold tabular-nums";
-  return (
-    <ul className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-neutral-600" aria-label="Count legend">
-      <li className="flex items-center gap-1.5">
-        <span className={cn(swatch, COUNT_TONE.SHORT)}>2/4</span> Short
-      </li>
-      <li className="flex items-center gap-1.5">
-        <span className={cn(swatch, COUNT_TONE.MET)}>4/4</span> Covered
-      </li>
-      <li className="flex items-center gap-1.5">
-        <span className={cn(swatch, COUNT_TONE.OVER)}>5/4</span> Over
-      </li>
-      <li className="flex items-center gap-1.5">
-        <span className="relative inline-flex h-5 w-5 items-center justify-center">
-          <span className="h-1.5 w-1.5 rounded-full bg-primary-600" />
-        </span>
-        Needed number changed for that day
-      </li>
-      {editable && <li>Tap a count to change how many are needed that day.</li>}
-    </ul>
   );
 }

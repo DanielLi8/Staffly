@@ -27,6 +27,7 @@ async function main() {
   await prisma.shiftActivity.deleteMany();
   await prisma.shiftBid.deleteMany();
   await prisma.shift.deleteMany();
+  await prisma.schedulePlan.deleteMany();
   await prisma.departmentMembership.deleteMany();
   await prisma.staffingTargetOverride.deleteMany();
   await prisma.staffingTarget.deleteMany();
@@ -666,6 +667,8 @@ async function seedStaffingTargets(depts: { ER: string; ICU: string; MED: string
   });
 }
 
+const ON_ROTATION = ["Grace Liu", "Omar Haddad", "Hannah Byrne", "Fatima Noor", "Lucas Tremblay", "Mei Wong", "Rosa Alvarez"];
+
 /**
  * A fuller Med/Surg roster for the unit schedule entry grid: RNs, RPNs and
  * PSWs (login `med1@staffly.com` ... / worker123), each with a simple
@@ -688,6 +691,7 @@ async function seedMedSurgRoster(medId: string, hospitalId: string, password: st
     ["Kwame Mensah", "Personal Support Worker"],
   ];
   const med = await prisma.department.findUniqueOrThrow({ where: { id: medId } });
+  const templates = await prisma.shiftTemplate.findMany({ where: { departmentId: medId, pattern: "EIGHT_HOUR" } });
   const today = hospitalDate(new Date());
   const first = `${today.slice(0, 7)}-01`;
   for (const [i, [name, position]] of people.entries()) {
@@ -706,6 +710,28 @@ async function seedMedSurgRoster(medId: string, hospitalId: string, password: st
     await prisma.departmentMembership.create({
       data: { departmentId: medId, userId: user.id, title: { "Registered Nurse": "RN", "Registered Practical Nurse": "RPN" }[position] ?? "PSW" },
     });
+    // Full-time staff get a 6-week rotation for the schedule planner: two weeks
+    // each of Day, Evening and Night from the first day of a pay period, ten
+    // shifts per pay period, staggered by two weeks per person. The rest have none, so there are gaps to fill.
+    if (ON_ROTATION.includes(name)) {
+      const offset = (ON_ROTATION.indexOf(name) % 3) * 14;
+      await prisma.staffRotation.create({
+        data: {
+          departmentId: medId,
+          userId: user.id,
+          weeks: 6,
+          startsOn: addDaysToKey("2026-08-23", -offset),
+          days: {
+            create: ["D", "E", "N"].flatMap((code, block) =>
+              [0, 1, 2, 4, 5, 8, 9, 10, 11, 12].map((d) => ({
+                dayIndex: block * 14 + d,
+                templateId: templates.find((t) => t.code === code)!.id,
+              }))
+            ),
+          },
+        },
+      });
+    }
     const evening = i % 2 === 1;
     const [startMinute, endMinute] = evening ? [15 * 60, 23 * 60] : [7 * 60, 15 * 60];
     for (let d = 0; d < 31; d++) {

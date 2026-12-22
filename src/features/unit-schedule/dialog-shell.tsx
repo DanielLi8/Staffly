@@ -1,6 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { useModalPanel } from "@/lib/use-modal-panel";
 
 /**
@@ -14,12 +15,15 @@ export function DialogShell({
   title,
   subtitle,
   onClose,
+  wide = false,
   children,
 }: {
   titleId: string;
   title: string;
   subtitle?: string;
   onClose: () => void;
+  /** For content that needs a week across. */
+  wide?: boolean;
   children: React.ReactNode;
 }) {
   const panelRef = useModalPanel<HTMLDivElement>(onClose);
@@ -32,7 +36,10 @@ export function DialogShell({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative w-full rounded-t-2xl bg-white shadow-xl focus:outline-none sm:max-w-md sm:rounded-2xl"
+        className={cn(
+          "relative flex max-h-[92dvh] w-full flex-col rounded-t-2xl bg-white shadow-xl focus:outline-none sm:rounded-2xl",
+          wide ? "sm:max-w-3xl" : "sm:max-w-md"
+        )}
       >
         <div className="flex items-start justify-between gap-3 border-b border-neutral-200 px-5 py-4">
           <div className="min-w-0">
@@ -50,7 +57,7 @@ export function DialogShell({
             <X className="h-4 w-4" aria-hidden />
           </button>
         </div>
-        <div className="space-y-4 px-5 py-4">{children}</div>
+        <div className="space-y-4 overflow-y-auto px-5 py-4">{children}</div>
       </div>
     </div>
   );

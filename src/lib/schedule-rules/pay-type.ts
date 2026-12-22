@@ -1,11 +1,12 @@
 /**
- * Straight time vs overtime for one more shift (decision `overtime-line`):
- * a shift is overtime when it takes the person to 75 h or more in the 14-day
- * pay period, or when it is a back-to-back double with another of their
- * shifts. PURE: no DB, no clock.
+ * Straight time vs overtime for one more shift: a shift is overtime when it
+ * takes the person past 75 paid hours in the 14-day pay period, or when there
+ * are fewer than `minRestHours` (12) between it and another of their shifts.
+ * The shift being picked up is the overtime one, whichever side the gap is on.
+ * Exactly 12 h apart (back-to-back 07-19 days) is not. PURE: no DB, no clock.
  */
 import { describeShift, formatHours } from "./describe";
-import { payPeriodHours, windowHours } from "./hours";
+import { paidHours, payPeriodHours } from "./hours";
 import { payPeriodFor, payPeriodLabel } from "./pay-period";
 import type { SchedulePolicy } from "./policy";
 import type { PayTypeClassification, ScheduleShift } from "./types";
@@ -64,6 +65,13 @@ export function doubleReason(side: "before" | "after", neighbor: RestNeighbor): 
   return `back-to-back double ${side === "before" ? "after" : "before"} ${describeShift(neighbor.shift)}`;
 }
 
+/** "8 h rest after Evening 15-23 Tue Oct 20 - minimum is 12 h". */
+export function shortRestReason(side: "before" | "after", neighbor: RestNeighbor, policy: SchedulePolicy): string {
+  return `${formatHours(neighbor.gapHours)} h rest ${side === "before" ? "after" : "before"} ${describeShift(
+    neighbor.shift
+  )} - minimum is ${formatHours(policy.minRestHours)} h`;
+}
+
 /**
  * Classify `shift` for a person who already holds `personShifts` (every
  * department; the shift itself and cancelled shifts are ignored).
@@ -74,7 +82,7 @@ export function classifyPayType(
   policy: SchedulePolicy
 ): PayTypeClassification {
   const others = otherShifts(shift, personShifts);
-  const shiftHours = windowHours(shift);
+  const shiftHours = paidHours(shift);
   const line = policy.payPeriodOvertimeHours;
   const hoursBefore = payPeriodHours(others, shift.startsAt);
   const hoursAfter = hoursBefore + shiftHours;
@@ -88,17 +96,18 @@ export function classifyPayType(
       `already at ${formatHours(hoursBefore)} h of ${line} h, so all ${formatHours(shiftHours)} h are overtime - pay period ${period}`
     );
     overtimeHours = shiftHours;
-  } else if (hoursAfter >= line) {
+  } else if (hoursAfter > line) {
     reasons.push(`would reach ${formatHours(hoursAfter)} h of ${line} h - pay period ${period}`);
     overtimeHours = hoursAfter - line;
   }
 
   const { before, after } = restNeighbors(shift, others, policy);
   for (const [side, neighbor] of [["before", before], ["after", after]] as const) {
-    if (neighbor?.isDouble) {
-      reasons.push(doubleReason(side, neighbor));
-      overtimeHours = shiftHours;
-    }
+    if (!neighbor) continue;
+    if (neighbor.isDouble) reasons.push(doubleReason(side, neighbor));
+    else if (neighbor.gapHours < policy.minRestHours) reasons.push(shortRestReason(side, neighbor, policy));
+    else continue;
+    overtimeHours = shiftHours;
   }
 
   const payPeriod = { label: period, hoursBefore, hoursAfter, overtimeLine: line };
