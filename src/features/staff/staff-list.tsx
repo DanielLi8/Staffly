@@ -6,7 +6,7 @@ import { Search, Users } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
-import { ACCESS_ROLE_LABEL } from "@/lib/roles/access-role";
+import { ACCESS_ROLE_LABEL, isRosterRole } from "@/lib/roles/access-role";
 import { findPosition } from "@/lib/staff/positions";
 import { StaffStatusPill, TeamLeadPill } from "./staff-status-pill";
 import type { StaffRow } from "./types";
@@ -158,7 +158,7 @@ export function StaffList({ rows }: { rows: StaffRow[] }) {
           </thead>
           <tbody className="divide-y divide-neutral-100">
             {visible.map((row) => {
-              const position = row.role === "STAFF" ? positionLabel(row.position) : ACCESS_ROLE_LABEL[row.role];
+              const position = isRosterRole(row.role) ? positionLabel(row.position) : ACCESS_ROLE_LABEL[row.role];
               return (
                 <tr key={row.id} className="transition-colors hover:bg-neutral-50/50">
                   <td className="px-4 py-3">

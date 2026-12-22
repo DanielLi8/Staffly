@@ -1,5 +1,6 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma, Role } from "@prisma/client";
 import { shiftListWhere, type Actor } from "@/lib/authz";
+import { ROSTER_ROLES } from "@/lib/roles/access-role";
 
 /**
  * Live-update topics: what a page polls `/api/live/revision?topic=...` for so
@@ -13,7 +14,7 @@ import { shiftListWhere, type Actor } from "@/lib/authz";
  * - `admin-*` topics are ADMIN-only, except that a MANAGER may follow one
  *   shift's page (`admin-shift`) in a unit they manage, scoped by
  *   {@link shiftListWhere}. They may reflect every bid on a shift.
- * - `worker-*` topics are STAFF-only, and a shift-scoped one is further
+ * - `worker-*` topics are for the people who work shifts ({@link ROSTER_ROLES}), and a shift-scoped one is further
  *   limited by {@link shiftListWhere} - the same read boundary every worker
  *   shift query goes through. Their revisions must never include other
  *   workers' bids: even an opaque string would leak "someone just bid" as a
@@ -83,13 +84,13 @@ export type LiveTopicAccess =
 export function liveTopicAccess(actor: Actor | null, topic: LiveTopic): LiveTopicAccess {
   if (!actor) return { allowed: false };
 
-  const audience = topic.kind.startsWith("admin-")
-    ? "ADMIN"
+  const audience: Role[] = topic.kind.startsWith("admin-")
+    ? ["ADMIN"]
     : topic.kind.startsWith("worker-")
-      ? "STAFF"
-      : null;
+      ? ROSTER_ROLES
+      : [];
   const managerOnTheirShift = topic.kind === "admin-shift" && actor.role === "MANAGER";
-  if (!audience || (actor.role !== audience && !managerOnTheirShift)) return { allowed: false };
+  if (!audience.includes(actor.role) && !managerOnTheirShift) return { allowed: false };
 
   return {
     allowed: true,

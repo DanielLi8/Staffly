@@ -2,7 +2,7 @@ import type { Role } from "@prisma/client";
 
 /**
  * What an account may do (`User.role`), in the words people see. Separate from
- * a clinical `position`: every nurse and aide is STAFF. PURE.
+ * a `position`: every nurse and aide is STAFF. PURE.
  */
 export const ACCESS_ROLE_LABEL: Record<Role, string> = {
   ADMIN: "Staffing scheduler",
@@ -11,6 +11,17 @@ export const ACCESS_ROLE_LABEL: Record<Role, string> = {
   STAFF: "Nurse or aide",
 };
 
+/**
+ * The accounts that work shifts: they appear on rosters, get callouts, bid, set
+ * availability and swap. Read this rather than comparing with "STAFF". A unit
+ * clerk is one of them, and also gets to read their units' draft schedules.
+ */
+export const ROSTER_ROLES: Role[] = ["STAFF", "UNIT_CLERK"];
+
+export function isRosterRole(role: Role | undefined): boolean {
+  return role !== undefined && ROSTER_ROLES.includes(role);
+}
+
 /** The accounts the Staff page adds and edits. Schedulers (ADMIN) are not managed there. */
 export const STAFF_PAGE_ROLES = ["STAFF", "MANAGER", "UNIT_CLERK"] as const;
 export type StaffPageRole = (typeof STAFF_PAGE_ROLES)[number];
@@ -18,7 +29,7 @@ export type StaffPageRole = (typeof STAFF_PAGE_ROLES)[number];
 export const STAFF_PAGE_ROLE_HINT: Record<StaffPageRole, string> = {
   STAFF: "Sees their own and their unit's schedule, answers callouts, and asks for swaps and giveaways.",
   MANAGER: "Adds, changes and removes shifts, and approves swaps and giveaways, in the units below.",
-  UNIT_CLERK: "Views the schedule of the units below. Can't change anything.",
+  UNIT_CLERK: "Works clerk shifts and swaps them with other clerks. Also views the draft schedule of the units below.",
 };
 
 export function isStaffPageRole(role: Role | undefined): role is StaffPageRole {

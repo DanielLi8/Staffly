@@ -1,5 +1,5 @@
-import type { StaffPageRole } from "@/lib/roles/access-role";
-import { isCanonicalPosition } from "./positions";
+import { isRosterRole, type StaffPageRole } from "@/lib/roles/access-role";
+import { CLERK_POSITION, isCanonicalPosition } from "./positions";
 
 /**
  * Staff-record rules, kept pure so the Staff editor can block an invalid save
@@ -18,6 +18,7 @@ export const STAFF_MESSAGES = {
   employeeIdTaken: "Someone already has this employee ID",
   membershipRequired: "Add at least one unit. It decides which schedules they can open.",
   positionRequired: "Pick a position. Without one, Staffly can't match shifts or callouts to them.",
+  positionIsClerk: "Unit clerks are added with the Unit clerk access, not as a nurse or aide.",
   hireDateInvalid: "Enter a date like 2026-11-02",
   seniorityInvalid: "Use a whole number from 1 (most senior)",
   phoneInvalid: "Use international format, e.g. +14165551234",
@@ -66,7 +67,7 @@ export interface StaffRecord {
   name: string;
   email: string | null;
   employeeId: string | null;
-  /** Null for a manager or unit clerk: they don't work shifts. */
+  /** Null for a manager: they don't work shifts. Always "Unit Clerk" for a unit clerk. */
   position: string | null;
   primaryDepartmentId: string | null;
   hireDate: Date | null;
@@ -103,7 +104,8 @@ export function validateStaffInput(
   { requireEmail, accessRole = "STAFF" }: { requireEmail: boolean; accessRole?: StaffPageRole }
 ): StaffValidation {
   const errors: StaffFieldErrors = {};
-  const worksShifts = accessRole === "STAFF";
+  const worksShifts = isRosterRole(accessRole);
+  const position = accessRole === "UNIT_CLERK" ? CLERK_POSITION : worksShifts ? input.position : null;
 
   const name = input.name.trim().replace(/\s+/g, " ");
   if (!name) errors.name = STAFF_MESSAGES.nameRequired;
@@ -119,7 +121,10 @@ export function validateStaffInput(
   const employeeId = input.employeeId.trim() || null;
   if (employeeId && employeeId.length > 32) errors.employeeId = STAFF_MESSAGES.employeeIdTooLong;
 
-  if (worksShifts && !isCanonicalPosition(input.position)) errors.position = STAFF_MESSAGES.positionRequired;
+  if (accessRole === "STAFF") {
+    if (!isCanonicalPosition(input.position)) errors.position = STAFF_MESSAGES.positionRequired;
+    else if (input.position === CLERK_POSITION) errors.position = STAFF_MESSAGES.positionIsClerk;
+  }
 
   let hireDate: Date | null = null;
   if (input.hireDate.trim()) {
@@ -150,7 +155,7 @@ export function validateStaffInput(
     memberships.push({ departmentId: m.departmentId, title });
   }
 
-  if (!worksShifts && memberships.length === 0) errors.memberships = STAFF_MESSAGES.membershipRequired;
+  if (accessRole !== "STAFF" && memberships.length === 0) errors.memberships = STAFF_MESSAGES.membershipRequired;
 
   if (Object.keys(errors).length > 0) return { ok: false, fieldErrors: errors };
 
@@ -167,12 +172,12 @@ export function validateStaffInput(
       name,
       email,
       employeeId,
-      position: worksShifts ? input.position : null,
+      position,
       primaryDepartmentId,
       hireDate,
       seniorityRank,
       phone,
-      isTeamLead: worksShifts && input.isTeamLead,
+      isTeamLead: accessRole === "STAFF" && input.isTeamLead,
       memberships,
     },
   };

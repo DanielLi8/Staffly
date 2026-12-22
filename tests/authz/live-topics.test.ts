@@ -93,9 +93,9 @@ describe("liveTopicAccess - who may follow which topic kind", () => {
       {
         "admin-shift": false,
         "admin-shifts": false,
-        "worker-shift": false,
-        "worker-open-shifts": false,
-        "worker-bids": false,
+        "worker-shift": true,
+        "worker-open-shifts": true,
+        "worker-bids": true,
       },
     ],
     [

@@ -49,6 +49,6 @@ describe("a deactivated account", () => {
 
   it("is never loaded as a callout candidate", async () => {
     await loadTierCandidates(SHIFT);
-    expect(dbMock.user.findMany.mock.calls[0][0].where).toEqual({ role: "STAFF", deactivatedAt: null });
+    expect(dbMock.user.findMany.mock.calls[0][0].where).toEqual({ role: { in: ["STAFF", "UNIT_CLERK"] }, deactivatedAt: null });
   });
 });

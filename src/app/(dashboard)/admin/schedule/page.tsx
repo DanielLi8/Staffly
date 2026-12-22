@@ -19,6 +19,7 @@ import {
   resolveScheduleRange,
   type ScheduleView,
 } from "@/lib/schedule/range";
+import { isRosterRole } from "@/lib/roles/access-role";
 
 export const metadata = { title: "Location Schedule – Staffly" };
 
@@ -87,7 +88,7 @@ async function StaffMode({ userId, anchor, view }: { userId: string; anchor: Dat
     where: { id: userId },
     select: { id: true, name: true, role: true },
   });
-  if (!user || user.role !== "STAFF") notFound();
+  if (!user || !isRosterRole(user.role)) notFound();
 
   const { rangeStart, rangeEnd } = resolveScheduleDays(view, anchor);
   const shifts = await db.shift.findMany({

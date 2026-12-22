@@ -13,6 +13,7 @@ import {
   type SeniorityListResult,
   type SheetCell,
 } from "@/lib/staff/seniority-list";
+import { ROSTER_ROLES } from "@/lib/roles/access-role";
 
 /** Next caps a Server Action body at 1 MB; refuse a little below it with a real message. */
 const MAX_FILE_BYTES = 900_000;
@@ -41,7 +42,7 @@ export async function previewSeniorityList(form: FormData): Promise<SeniorityLis
   }
 
   const staff = await db.user.findMany({
-    where: { role: "STAFF" },
+    where: { role: { in: ROSTER_ROLES } },
     select: { id: true, name: true, email: true, employeeId: true, seniorityHours: true, deactivatedAt: true },
   });
   const people = staff.map(({ deactivatedAt, ...s }) => ({ ...s, active: deactivatedAt === null }));
@@ -84,7 +85,7 @@ export async function saveSeniorityList(raw: unknown): Promise<SaveSeniorityResu
           ${entries.map((e) => e.userId)}::text[],
           ${entries.map((e) => e.hours)}::double precision[]
         ) AS e("id", "hours") ON e."id" = old."id"
-        WHERE old."role" = 'STAFF' AND old."seniorityHours" IS DISTINCT FROM e."hours"
+        WHERE old."role"::text = ANY(${ROSTER_ROLES}::text[]) AND old."seniorityHours" IS DISTINCT FROM e."hours"
         ORDER BY old."id"
         FOR UPDATE OF old
       ) v

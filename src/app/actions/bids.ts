@@ -9,6 +9,7 @@ import { submitBid } from "@/lib/outreach/accept";
 import { RESPONSE_ACTION } from "@/lib/outreach/response-log";
 import { guardedTransaction, Rollback } from "@/lib/db-guard";
 import { recordDecline, type RecordDeclineResult } from "@/lib/outreach/decline";
+import { ROSTER_ROLES } from "@/lib/roles/access-role";
 
 const placeBidSchema = z.object({
   shiftId: z.string().min(1),
@@ -39,7 +40,7 @@ const BID_FAILURE_MESSAGE: Record<
 };
 
 export async function placeBid(rawInput: unknown): Promise<BidActionResult> {
-  const session = await requireAuth("STAFF");
+  const session = await requireAuth(...ROSTER_ROLES);
   const parsed = placeBidSchema.parse(rawInput);
   const { shiftId, note, durationScope } = parsed;
 
@@ -91,7 +92,7 @@ export async function placeBid(rawInput: unknown): Promise<BidActionResult> {
  * award back. Never "assigned with no bid".
  */
 export async function withdrawBid(shiftId: string): Promise<BidActionResult> {
-  const session = await requireAuth("STAFF");
+  const session = await requireAuth(...ROSTER_ROLES);
 
   const outcome = await guardedTransaction<void, "NOT_PENDING">(async (tx) => {
     const { count } = await tx.shiftBid.deleteMany({
@@ -137,7 +138,7 @@ export type DeclineShiftResult = { ok: true } | Extract<RecordDeclineResult, { o
  * page rendered) comes back as a typed failure, never a throw.
  */
 export async function declineShift(shiftId: string): Promise<DeclineShiftResult> {
-  const session = await requireAuth("STAFF");
+  const session = await requireAuth(...ROSTER_ROLES);
   const id = z.string().min(1).parse(shiftId);
 
   // Only a shift the worker can see (their read scope, the security boundary).

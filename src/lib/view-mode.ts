@@ -26,12 +26,8 @@ export function resolveViewMode(role: Role | undefined, cookieValue: string | un
   return isViewMode(cookieValue) ? cookieValue : "ADMIN";
 }
 
-/** A unit clerk's only page: the read-only schedule of their unit. */
-export const UNIT_CLERK_HOME = "/worker/location";
-
 /** Where an account lands after signing in. */
 export function homeForRole(role: Role | undefined): string {
-  if (role === "UNIT_CLERK") return UNIT_CLERK_HOME;
   return role === "ADMIN" || role === "MANAGER" ? "/admin" : "/worker";
 }
 
@@ -64,9 +60,8 @@ function isUnder(pathname: string, base: string): boolean {
 
 /**
  * The whole route gate for `middleware.ts`: where a request must go instead,
- * or null to let it through. On top of {@link adminRouteRedirect}, a unit clerk
- * is kept to their unit's schedule and their profile, and a manager is kept out
- * of the nurses' pages. Which `/admin` pages a manager may open is each page's
+ * or null to let it through. On top of {@link adminRouteRedirect}, a manager
+ * is kept out of the pages of people who work shifts. Which `/admin` pages a manager may open is each page's
  * own check. The data layer enforces all of this again.
  */
 export function routeRedirect(
@@ -74,9 +69,6 @@ export function routeRedirect(
   role: Role | undefined,
   cookieValue: string | undefined | null
 ): string | null {
-  if (role === "UNIT_CLERK") {
-    return isUnder(pathname, UNIT_CLERK_HOME) || isUnder(pathname, "/profile") ? null : UNIT_CLERK_HOME;
-  }
   if (role === "MANAGER" && isUnder(pathname, "/worker")) return homeForRole(role);
   return adminRouteRedirect(pathname, role, cookieValue);
 }

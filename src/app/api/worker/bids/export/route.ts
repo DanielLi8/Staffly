@@ -4,11 +4,12 @@ import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getBidUiStatus } from "@/lib/bid-display";
 import { csvCell } from "@/lib/csv";
+import { isRosterRole } from "@/lib/roles/access-role";
 
 export async function GET() {
   // getSession, not getServerSession: it also refuses a deactivated account.
   const session = await getSession();
-  if (!session?.user?.id || session.user.role !== "STAFF") {
+  if (!session?.user?.id || !isRosterRole(session.user.role)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

@@ -5,6 +5,7 @@ import { canManageShifts, managedDepartmentWhere } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { planPeriodLabel } from "@/lib/schedule-planner/period";
 import { getDepartmentIcon } from "@/lib/department-icons";
+import { ROSTER_ROLES } from "@/lib/roles/access-role";
 
 export const metadata = { title: "Schedule Planner – Staffly" };
 
@@ -22,7 +23,7 @@ export default async function SchedulePlannerIndexPage() {
       code: true,
       iconKey: true,
       schedulePlans: { where: { status: "DRAFT" }, select: { firstMonth: true, lastMonth: true } },
-      _count: { select: { memberships: { where: { user: { role: "STAFF" } } } } },
+      _count: { select: { memberships: { where: { user: { role: { in: ROSTER_ROLES } } } } } },
     },
   });
 

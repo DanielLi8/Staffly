@@ -7,6 +7,7 @@ import { parseScheduleAnchor, parseScheduleView, resolveScheduleDays, type Sched
 import { PersonalScheduleCalendar } from "@/features/schedule/personal-schedule-calendar";
 import { IncomingRequestsPanel } from "@/features/shift-swap/incoming-requests-panel";
 import { listIncomingShiftSwapRequests } from "@/app/actions/shift-swap";
+import { isRosterRole } from "@/lib/roles/access-role";
 
 export const metadata = { title: "Your Schedule – Staffly" };
 
@@ -51,10 +52,10 @@ export default async function WorkerSchedulePage({
     }),
   ]);
 
-  // `listIncomingShiftSwapRequests` requires a STAFF actor; an ADMIN can also
+  // `listIncomingShiftSwapRequests` requires someone who works shifts; an ADMIN can also
   // land on this page (middleware doesn't fence /worker off from ADMIN), so
   // skip the call entirely rather than let it throw FORBIDDEN.
-  const incomingRequests = session.user.role === "STAFF" ? await listIncomingShiftSwapRequests() : [];
+  const incomingRequests = isRosterRole(session.user.role) ? await listIncomingShiftSwapRequests() : [];
 
   return (
     <div className="space-y-4">

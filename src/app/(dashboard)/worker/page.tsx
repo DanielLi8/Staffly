@@ -18,6 +18,7 @@ import { PAY_PERIOD_OVERTIME_HOURS } from "@/lib/schedule-rules/policy";
 import { ShiftBlock } from "@/features/schedule/shift-block";
 import { IncomingRequestsPanel } from "@/features/shift-swap/incoming-requests-panel";
 import { listIncomingShiftSwapRequests } from "@/app/actions/shift-swap";
+import { isRosterRole } from "@/lib/roles/access-role";
 
 export const metadata = { title: "Staffly Portal – Dashboard" };
 
@@ -70,9 +71,9 @@ export default async function WorkerDashboardPage() {
   ]);
 
   // A colleague's swap/giveaway waiting on this worker belongs on their home
-  // page, not only on /worker/schedule (QA). STAFF-only action: an ADMIN
+  // page, not only on /worker/schedule (QA). Only for people who work shifts: an ADMIN
   // previewing the worker portal has no incoming requests.
-  const incomingRequests = session.user.role === "STAFF" ? await listIncomingShiftSwapRequests() : [];
+  const incomingRequests = isRosterRole(session.user.role) ? await listIncomingShiftSwapRequests() : [];
 
   const openShifts = matchableShifts
     .filter((s) => positionMatchesRole(worker?.position, s.roleNeeded))
