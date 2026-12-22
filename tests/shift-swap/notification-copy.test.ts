@@ -45,6 +45,14 @@ describe("a giveaway is never called a swap (QA)", () => {
     expect(`${copy.title} ${copy.message}`).not.toMatch(/swap/i);
   });
 
+  it("carries the manager's reason on a denial, and never on an approval", () => {
+    const opts = { kind: "GIVEAWAY", approverName: "Sarah", shiftDateLabel: when, denialReason: "Too few RNs that day" } as const;
+    expect(swapDecisionCopy({ ...opts, approved: false }).message).toBe(
+      "The shift giveaway for the shift on Tue, Dec 22 · 7:00 AM was denied by Sarah. Reason: Too few RNs that day"
+    );
+    expect(swapDecisionCopy({ ...opts, approved: true }).message).not.toMatch(/Reason/);
+  });
+
   it("keeps a swap's lifecycle titled as a swap", () => {
     expect(swapRequestAcceptedCopy({ kind: "SWAP", targetName: "Maria", shiftDateLabel: when }).title).toBe(
       "Shift Swap Accepted"

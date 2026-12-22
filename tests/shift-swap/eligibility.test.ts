@@ -3,6 +3,7 @@ import {
   MAX_CONSECUTIVE_SHIFT_DAYS,
   MAX_PAY_PERIOD_HOURS,
   SWAP_ELIGIBILITY_MESSAGES,
+  SWAP_OVERTIME_WARNING,
   evaluateReceivingEligibility,
   type EligibilityShift,
 } from "@/lib/shift-swap/eligibility";
@@ -31,7 +32,7 @@ describe("evaluateReceivingEligibility - pay period hours", () => {
     expect(result.eligible).toBe(true);
   });
 
-  it("blocks when the pay-period total would exceed 75 hours", () => {
+  it("warns, but does not block, when the pay-period total would exceed 75 hours", () => {
     // 10 existing 8h shifts (75 paid h) + one more = 82.5h > 75h.
     const existing = [
       shift("e1", "2026-08-23"),
@@ -43,14 +44,23 @@ describe("evaluateReceivingEligibility - pay period hours", () => {
       shift("e7", "2026-09-02"),
       shift("e8", "2026-09-03"),
       shift("e9", "2026-09-05"),
-      shift("e10", "2026-08-28"),
+      shift("e10", "2026-09-01"),
     ];
     const result = evaluateReceivingEligibility(shift("new", "2026-08-25"), existing);
-    expect(result.eligible).toBe(false);
-    if (!result.eligible) {
-      expect(result.reason).toBe("EXCEEDS_PAY_PERIOD_HOURS");
-      expect(result.message).toBe(SWAP_ELIGIBILITY_MESSAGES.EXCEEDS_PAY_PERIOD_HOURS);
-    }
+    expect(result).toEqual({ eligible: true, reason: null, message: null, warning: SWAP_OVERTIME_WARNING });
+  });
+
+  it("still blocks 7 consecutive days when the hours are over 75 too", () => {
+    const long = (id: string, day: string): EligibilityShift => {
+      const s = shift(id, day);
+      return { ...s, endsAt: new Date(s.startsAt.getTime() + 12 * 3_600_000) };
+    };
+    const existing = ["24", "25", "26", "27", "28", "29"].map((d) => long(`e${d}`, `2026-08-${d}`));
+    // 6 x 12h + 12h = 84h, and Aug 30 makes 7 days in a row.
+    expect(evaluateReceivingEligibility(long("new", "2026-08-30"), existing)).toMatchObject({
+      eligible: false,
+      reason: "EXCEEDS_CONSECUTIVE_SHIFTS",
+    });
   });
 
   it("does not treat exactly 75 hours as a violation (strictly greater than)", () => {
@@ -71,7 +81,7 @@ describe("evaluateReceivingEligibility - pay period hours", () => {
       endsAt: new Date("2026-08-26T15:00:00-04:00"),
     };
     const result = evaluateReceivingEligibility(shift("new", "2026-08-30"), [...existingFull, ninth]);
-    expect(result.eligible).toBe(true);
+    expect(result).toMatchObject({ eligible: true, warning: null });
   });
 
   it("ignores shifts outside the target pay period entirely", () => {

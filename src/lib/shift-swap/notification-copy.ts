@@ -76,10 +76,13 @@ export function swapDecisionCopy(opts: {
   approved: boolean;
   approverName: string;
   shiftDateLabel: string;
+  /** Denials only: what the manager wrote. */
+  denialReason?: string | null;
 }): NotificationCopy {
+  const reason = !opts.approved && opts.denialReason ? ` Reason: ${opts.denialReason}` : "";
   const outcome = opts.approved ? "approved" : "denied";
   return {
     title: `${KIND_TITLE[opts.kind]} ${opts.approved ? "Approved" : "Denied"}`,
-    message: `The ${KIND_NOUN[opts.kind]} for the shift on ${opts.shiftDateLabel} was ${outcome} by ${opts.approverName}.`,
+    message: `The ${KIND_NOUN[opts.kind]} for the shift on ${opts.shiftDateLabel} was ${outcome} by ${opts.approverName}.${reason}`,
   };
 }

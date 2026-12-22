@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRight, Plus, Thermometer } from "lucide-react";
+import { ArrowLeftRight, ChevronRight, Plus, Thermometer } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
@@ -37,7 +37,7 @@ export default async function AdminDashboardPage() {
   const session = await getSession();
   if (!session || session.user.role !== "ADMIN") redirect("/worker/shifts");
 
-  const [pendingSickCalls, openShifts, recentAssignments] = await Promise.all([
+  const [pendingSickCalls, pendingSwapCount, openShifts, recentAssignments] = await Promise.all([
     // A sick call stays here until the admin posts cover or leaves it
     // uncovered, or the shift is over and the question is moot.
     db.sickCall.findMany({
@@ -48,6 +48,7 @@ export default async function AdminDashboardPage() {
         shift: { select: { id: true, startsAt: true, endsAt: true, roleNeeded: true, department: { select: { name: true } } } },
       },
     }),
+    db.shiftSwapRequest.count({ where: { status: "PENDING_APPROVAL" } }),
     db.shift.findMany({
       where: { status: "OPEN" },
       orderBy: { startsAt: "asc" },
@@ -90,9 +91,11 @@ export default async function AdminDashboardPage() {
         <section aria-labelledby="sick-calls-heading">
           <div className="flex items-center justify-between mb-4">
             <h2 id="sick-calls-heading" className="section-title">
-              Sick calls to decide
+              Sick calls to decide ({pendingSickCalls.length})
             </h2>
-            <span className="text-sm text-neutral-500">{pendingSickCalls.length} waiting</span>
+            <Link href="/admin/call-history?type=sick" className="text-sm font-medium text-primary-700 hover:underline">
+              Sick call history
+            </Link>
           </div>
           <div className="card-base overflow-hidden border-amber-200">
             <ul className="divide-y divide-amber-100">
@@ -124,6 +127,22 @@ export default async function AdminDashboardPage() {
             </ul>
           </div>
         </section>
+      )}
+
+      {pendingSwapCount > 0 && (
+        <Link
+          href="/admin/shift-swaps"
+          className="card-base flex items-center gap-3 px-4 py-3 hover:bg-neutral-50/60 transition-colors"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-700">
+            <ArrowLeftRight className="h-4 w-4" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1 text-sm font-semibold text-neutral-900">
+            {pendingSwapCount} shift swap or giveaway {pendingSwapCount === 1 ? "request" : "requests"} to decide
+          </span>
+          <span className="hidden sm:inline text-sm font-medium text-primary-700 whitespace-nowrap">Review</span>
+          <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" aria-hidden />
+        </Link>
       )}
 
       <section>

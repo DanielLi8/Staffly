@@ -6,6 +6,8 @@ import { db } from "@/lib/db";
 import { actorFromSession, requireAuth } from "@/lib/auth";
 import { shiftListWhere } from "@/lib/authz";
 import { submitBid } from "@/lib/outreach/accept";
+import { RESPONSE_ACTION } from "@/lib/outreach/response-log";
+import { guardedTransaction, Rollback } from "@/lib/db-guard";
 import { recordDecline, type RecordDeclineResult } from "@/lib/outreach/decline";
 
 const placeBidSchema = z.object({
@@ -91,11 +93,22 @@ export async function placeBid(rawInput: unknown): Promise<BidActionResult> {
 export async function withdrawBid(shiftId: string): Promise<BidActionResult> {
   const session = await requireAuth("STAFF");
 
-  const { count } = await db.shiftBid.deleteMany({
-    where: { shiftId, workerId: session.user.id, status: "PENDING" },
+  const outcome = await guardedTransaction<void, "NOT_PENDING">(async (tx) => {
+    const { count } = await tx.shiftBid.deleteMany({
+      where: { shiftId, workerId: session.user.id, status: "PENDING" },
+    });
+    if (count !== 1) throw new Rollback("NOT_PENDING");
+    await tx.shiftActivity.create({
+      data: {
+        shiftId,
+        actorId: session.user.id,
+        action: RESPONSE_ACTION.WITHDREW,
+        details: "Took back their bid.",
+      },
+    });
   });
 
-  if (count !== 1) {
+  if (!outcome.ok) {
     const bid = await db.shiftBid.findUnique({
       where: { shiftId_workerId: { shiftId, workerId: session.user.id } },
       select: { status: true },

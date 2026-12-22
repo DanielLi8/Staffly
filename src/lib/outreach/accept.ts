@@ -13,6 +13,7 @@ import { isCampaignTerminal } from "@/lib/callout/decide";
 import { bidAcceptance } from "@/lib/shifts/bid-window";
 import { positionMatchesRole } from "@/lib/shifts/role-match";
 import { lockActiveAccount } from "@/lib/staff/active-account";
+import { bidDetails, RESPONSE_ACTION } from "./response-log";
 
 /** Where an acceptance originated. Drives the scheduler-notification wording. */
 export type BidSource = "IN_APP" | "SMS" | "VOICE";
@@ -143,11 +144,20 @@ export async function submitBid(input: SubmitBidInput): Promise<SubmitBidResult>
       const stillOpen = bidAcceptance(locked);
       if (!stillOpen.open) throw new Rollback(stillOpen.reason);
 
-      return tx.shiftBid.upsert({
+      const written = await tx.shiftBid.upsert({
         where: { shiftId_workerId: { shiftId: shift.id, workerId: input.workerId } },
         update: data,
         create: { shiftId: shift.id, workerId: input.workerId, ...data },
       });
+      await tx.shiftActivity.create({
+        data: {
+          shiftId: shift.id,
+          actorId: input.workerId,
+          action: RESPONSE_ACTION.BID,
+          details: bidDetails({ scope: scopeEnum, source: input.source, partialStartsAt, partialEndsAt }),
+        },
+      });
+      return written;
     });
 
   let outcome;
