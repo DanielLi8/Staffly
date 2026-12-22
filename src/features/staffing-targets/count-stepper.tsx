@@ -6,9 +6,11 @@ import { MAX_TARGET_COUNT } from "@/lib/staffing/targets";
 
 /**
  * A whole-number stepper for one projected count. `value === null` means the
- * days behind this cell differ ("Varies"); typing or stepping sets them all.
- * Arrow Up/Down step from the keyboard; `compact` drops the -/+ buttons so a
- * seven-day row fits.
+ * days behind this cell differ: it shows their `range` ("4–5"), and typing or
+ * stepping sets them all (the first step up levels them to the highest, the
+ * first step down to the lowest). Arrow Up/Down step from the keyboard;
+ * `compact` drops the -/+ buttons where many columns must fit, and
+ * `"phone"` drops them below `sm` only.
  */
 export function CountStepper({
   value,
@@ -17,6 +19,7 @@ export function CountStepper({
   dirty = false,
   disabled = false,
   variesHint,
+  range,
   compact = false,
 }: {
   value: number | null;
@@ -27,19 +30,26 @@ export function CountStepper({
   disabled?: boolean;
   /** Shown to screen readers and as a tooltip when `value` is null. */
   variesHint?: string;
-  compact?: boolean;
+  /** Lowest and highest number behind the cell; used when `value` is null. */
+  range?: readonly [number, number];
+  compact?: boolean | "phone";
 }) {
   const clamp = (n: number) => Math.min(MAX_TARGET_COUNT, Math.max(0, n));
-  const btn =
-    "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:pointer-events-none disabled:opacity-40";
+  const [low, high] = range ?? [0, 0];
+  const down = () => onChange(value === null ? low : clamp(value - 1));
+  const up = () => onChange(value === null ? high : clamp(value + 1));
+  const btnClass = cn(
+    compact === "phone" ? "hidden sm:inline-flex" : "inline-flex",
+    "h-9 w-9 shrink-0 items-center justify-center rounded-md text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:pointer-events-none disabled:opacity-40"
+  );
 
   return (
-    <div className="inline-flex items-center gap-0.5" title={value === null ? variesHint : undefined}>
-      {!compact && (
+    <div className="inline-flex items-center" title={value === null ? variesHint : undefined}>
+      {compact !== true && (
         <button
           type="button"
-          className={btn}
-          onClick={() => onChange(clamp((value ?? 0) - 1))}
+          className={btnClass}
+          onClick={down}
           disabled={disabled || value === 0}
           aria-label={`Decrease ${label}`}
         >
@@ -52,7 +62,7 @@ export function CountStepper({
         pattern="[0-9]*"
         aria-label={value === null && variesHint ? `${label} (${variesHint})` : label}
         value={value ?? ""}
-        placeholder={value === null ? "–" : undefined}
+        placeholder={value !== null ? undefined : range ? `${low}–${high}` : "–"}
         disabled={disabled}
         onChange={(e) => {
           const digits = e.target.value.replace(/\D/g, "");
@@ -63,7 +73,8 @@ export function CountStepper({
         onKeyDown={(e) => {
           if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
           e.preventDefault();
-          onChange(clamp(e.key === "ArrowUp" ? (value ?? -1) + 1 : (value ?? 0) - 1));
+          if (e.key === "ArrowUp") up();
+          else down();
         }}
         className={cn(
           "h-9 w-11 rounded-md border text-center text-base tabular-nums sm:text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-50",
@@ -73,11 +84,11 @@ export function CountStepper({
           value === null && "placeholder:text-neutral-500"
         )}
       />
-      {!compact && (
+      {compact !== true && (
         <button
           type="button"
-          className={btn}
-          onClick={() => onChange(clamp((value ?? -1) + 1))}
+          className={btnClass}
+          onClick={up}
           disabled={disabled || value === MAX_TARGET_COUNT}
           aria-label={`Increase ${label}`}
         >

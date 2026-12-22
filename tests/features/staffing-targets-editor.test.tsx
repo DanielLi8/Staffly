@@ -7,9 +7,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 const actions = vi.hoisted(() => ({
   saveWeeklyTargets: vi.fn(),
-  setTargetOverride: vi.fn(),
-  removeTargetOverride: vi.fn(),
-  applySundayNumbers: vi.fn(),
+  setDateTargets: vi.fn(),
+  resetDateTargets: vi.fn(),
   updateShiftTemplate: vi.fn(),
   setShiftPattern: vi.fn(),
 }));
@@ -63,7 +62,7 @@ function view(overrides: Partial<StaffingTargetsView> = {}): StaffingTargetsView
   };
 }
 
-const weeklyCard = () => screen.getByRole("region", { name: "Projected staffing" });
+const weeklyCard = () => screen.getByRole("region", { name: "Usual week" });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -71,15 +70,15 @@ beforeEach(() => {
 });
 
 describe("StaffingTargetsEditor - weekly numbers", () => {
-  it("shows weekday and weekend numbers per shift and role, and '–' where the days differ", () => {
+  it("shows weekday and weekend numbers per shift and role, and the range where the days differ", () => {
     render(<StaffingTargetsEditor view={view()} />);
     expect(screen.getByRole("textbox", { name: "Day RN, weekdays" })).toHaveValue("5");
     expect(screen.getByRole("textbox", { name: "Day RN, weekends" })).toHaveValue("4");
     const varies = screen.getByRole("textbox", { name: /^Day PSW, weekdays \(varies: Mon 3, Tue 2/ });
     expect(varies).toHaveValue("");
-    expect(varies).toHaveAttribute("placeholder", "–");
+    expect(varies).toHaveAttribute("placeholder", "2–3");
     // Only the department's 8-hour shifts carry targets.
-    expect(within(weeklyCard()).getByText("Evening")).toBeInTheDocument();
+    expect(within(weeklyCard()).getAllByText("Evening")).toHaveLength(2);
     expect(within(weeklyCard()).queryByText(/07:00-19:00/)).not.toBeInTheDocument();
   });
 
@@ -110,9 +109,9 @@ describe("StaffingTargetsEditor - weekly numbers", () => {
     ]);
   });
 
-  it("edits a single day in the By day layout, with arrow keys", async () => {
+  it("edits a single day in the Each day layout, with arrow keys", async () => {
     render(<StaffingTargetsEditor view={view()} />);
-    fireEvent.click(screen.getByRole("radio", { name: "By day" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Each day" }));
     expect(screen.queryByRole("button", { name: /Increase Day RN, Sat/ })).not.toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Day RN, Sat" }), { key: "ArrowUp" });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
@@ -145,59 +144,115 @@ describe("StaffingTargetsEditor - weekly numbers", () => {
   });
 });
 
-describe("StaffingTargetsEditor - date overrides", () => {
-  it("lists upcoming overrides with the usual number and who set them", () => {
+describe("StaffingTargetsEditor - specific dates", () => {
+  const datesCard = () => within(screen.getByRole("region", { name: "Specific dates" }));
+  const date = (name: RegExp) => datesCard().getByRole("button", { name });
+  const dayRn = () => screen.getByRole("textbox", { name: /^Day RN, picked dates/ });
+  const seenSat = { templateId: "d", date: "2030-01-05", role: "RN", count: 6 };
+
+  it("shows how many people each date needs, and which dates differ from usual", () => {
     render(<StaffingTargetsEditor view={view()} />);
-    const row = within(screen.getByRole("region", { name: "Date overrides" }))
-      .getAllByRole("listitem")
-      .find((li) => li.textContent?.includes("Census 31 of 30"))!;
-    expect(row).toHaveTextContent("Sat, Jan 5");
-    expect(row).toHaveTextContent("(usually 4)");
-    expect(row).toHaveTextContent("Set by Sarah Chen");
+    expect(date(/^Monday, January 7, 8 needed$/)).toBeInTheDocument();
+    expect(date(/^Saturday, January 5, 6 needed, usually 4$/)).toHaveTextContent("+2");
+    expect(datesCard().getByText("No dates picked")).toBeInTheDocument();
   });
 
-  it("sets a date's number, telling the server there was no override yet", async () => {
+  it("sets one number on several tapped dates, sending the exceptions the admin saw", async () => {
     render(<StaffingTargetsEditor view={view()} />);
-    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2030-01-07" } });
-    expect(screen.getByText(/Usually 5 on Mondays/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Increase Number needed on that date" }));
-    fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "Census spike" } });
-    fireEvent.click(screen.getByRole("button", { name: "Set for this date" }));
+    fireEvent.click(date(/January 5,/));
+    fireEvent.click(date(/January 7,/));
+    expect(datesCard().getByText("2 dates picked")).toBeInTheDocument();
+    // Sat Jan 5 has 6, Mon Jan 7 the usual 5: the first step up levels them.
+    expect(dayRn()).toHaveAttribute("placeholder", "5–6");
+    fireEvent.click(screen.getByRole("button", { name: "Increase Day RN, picked dates" }));
+    fireEvent.click(screen.getByRole("button", { name: "Increase Day RN, picked dates" }));
+    expect(dayRn()).toHaveValue("7");
+    fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "Flu surge" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save 2 dates" }));
     await waitFor(() =>
-      expect(actions.setTargetOverride).toHaveBeenCalledWith({
-        templateId: "d",
-        date: "2030-01-07",
-        role: "RN",
-        count: 6,
-        reason: "Census spike",
-        expected: null,
+      expect(actions.setDateTargets).toHaveBeenCalledWith({
+        departmentId: "dept-med",
+        dates: ["2030-01-05", "2030-01-07"],
+        cells: [{ templateId: "d", role: "RN", count: 7 }],
+        reason: "Flu surge",
+        expected: [seenSat],
       })
     );
+    expect(await datesCard().findByText("No dates picked")).toBeInTheDocument();
   });
 
-  it("starts from an existing override and offers to put it back to the usual number", async () => {
+  it("keeps the numbers typed when another date is added before saving", () => {
     render(<StaffingTargetsEditor view={view()} />);
-    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2030-01-05" } });
-    expect(screen.getByText(/currently set to 6 for Sat, Jan 5/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Decrease Number needed on that date" }));
-    fireEvent.click(screen.getByRole("button", { name: "Decrease Number needed on that date" }));
-    fireEvent.click(screen.getByRole("button", { name: "Back to usual" }));
+    fireEvent.click(date(/January 7,/));
+    fireEvent.change(dayRn(), { target: { value: "8" } });
+    fireEvent.click(date(/January 8,/));
+    expect(dayRn()).toHaveValue("8");
+    expect(date(/January 8, 10 needed, usually 7/)).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("picks all weekends of a month, one weekday, and across months", () => {
+    render(<StaffingTargetsEditor view={view()} />);
+    fireEvent.click(datesCard().getByRole("button", { name: "Weekends" }));
+    expect(datesCard().getByText("Jan 5-6, Jan 12-13, Jan 19-20, Jan 26-27")).toBeInTheDocument();
+    fireEvent.click(datesCard().getByRole("button", { name: "All Sundays in January 2030" }));
+    expect(datesCard().getByText("Jan 5, Jan 12, Jan 19, Jan 26")).toBeInTheDocument();
+    fireEvent.click(datesCard().getByRole("button", { name: "Next month" }));
+    fireEvent.click(date(/February 2,/));
+    expect(datesCard().getByText("Jan 5, Jan 12, Jan 19, Jan 26, Feb 2")).toBeInTheDocument();
+  });
+
+  it("picks a run of dates with a mouse drag, and with Shift+click", () => {
+    render(<StaffingTargetsEditor view={view()} />);
+    fireEvent.mouseDown(date(/January 8,/), { button: 0 });
+    fireEvent.mouseEnter(date(/January 9,/));
+    fireEvent.mouseEnter(date(/January 10,/));
+    fireEvent.mouseUp(date(/January 10,/));
+    expect(datesCard().getByText("Jan 8-10")).toBeInTheDocument();
+    fireEvent.click(date(/January 14,/), { shiftKey: true });
+    expect(datesCard().getByText("Jan 8-14")).toBeInTheDocument();
+  });
+
+  it("never offers a past date", () => {
+    render(<StaffingTargetsEditor view={view({ today: "2030-01-09" })} />);
+    expect(date(/January 8, past/)).toBeDisabled();
+    expect(datesCard().getByRole("button", { name: "Previous month" })).toBeDisabled();
+    fireEvent.click(datesCard().getByRole("button", { name: "Whole month" }));
+    expect(datesCard().getByText("Jan 9-31")).toBeInTheDocument();
+  });
+
+  it("fills in the Sunday numbers for a holiday", async () => {
+    render(<StaffingTargetsEditor view={view()} />);
+    fireEvent.click(date(/January 7,/));
+    fireEvent.click(screen.getByRole("button", { name: "Use Sunday numbers" }));
+    expect(dayRn()).toHaveValue("4");
+    fireEvent.click(screen.getByRole("button", { name: "Save 1 date" }));
+    await waitFor(() => expect(actions.setDateTargets).toHaveBeenCalled());
+    // Monday's 5 RN and 3 aides become Sunday's 4 and 0; the rest already match.
+    expect(actions.setDateTargets.mock.calls[0][0].cells).toEqual([
+      { templateId: "d", role: "RN", count: 4 },
+      { templateId: "d", role: "PSW", count: 0 },
+    ]);
+  });
+
+  it("lists dates with their own numbers, folding identical ones, and edits or resets them", async () => {
+    const o1 = view().overrides[0];
+    render(<StaffingTargetsEditor view={view({ overrides: [o1, { ...o1, id: "o2", date: "2030-01-06" }] })} />);
+    const row = datesCard().getByText("Jan 5-6").closest("li")!;
+    expect(row).toHaveTextContent("Day RN 6 (usually 4)");
+    expect(row).toHaveTextContent("Census 31 of 30 · Set by Sarah Chen");
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Jan 5-6" }));
+    expect(dayRn()).toHaveValue("6");
+    expect(screen.getByLabelText(/Reason/)).toHaveValue("Census 31 of 30");
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to usual: Jan 5-6" }));
     await waitFor(() =>
-      expect(actions.setTargetOverride).toHaveBeenCalledWith(expect.objectContaining({ count: 4, expected: 6 }))
+      expect(actions.resetDateTargets).toHaveBeenCalledWith({
+        departmentId: "dept-med",
+        dates: ["2030-01-05", "2030-01-06"],
+        expected: [seenSat, { ...seenSat, date: "2030-01-06" }],
+      })
     );
-  });
-
-  it("refuses a past date in the form", () => {
-    render(<StaffingTargetsEditor view={view()} />);
-    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2029-12-31" } });
-    expect(screen.getByText("Pick today or a later date.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Set for this date" })).toBeDisabled();
-  });
-
-  it("removes an override", async () => {
-    render(<StaffingTargetsEditor view={view()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Remove override: Day RN on Sat, Jan 5" }));
-    await waitFor(() => expect(actions.removeTargetOverride).toHaveBeenCalledWith({ overrideId: "o1" }));
   });
 });
 

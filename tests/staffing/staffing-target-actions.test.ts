@@ -8,20 +8,18 @@ vi.mock("next/cache", () => ({ revalidatePath: revalidatePathMock }));
 
 const store = vi.hoisted(() => ({
   saveWeeklyTargets: vi.fn(),
-  setTargetOverride: vi.fn(),
-  removeTargetOverride: vi.fn(),
-  applySundayNumbers: vi.fn(),
+  setDateTargets: vi.fn(),
+  resetDateTargets: vi.fn(),
   updateShiftTemplate: vi.fn(),
   setShiftPattern: vi.fn(),
 }));
 vi.mock("@/lib/staffing/store", () => store);
 
 import {
-  applySundayNumbers,
-  removeTargetOverride,
+  resetDateTargets,
   saveWeeklyTargets,
+  setDateTargets,
   setShiftPattern,
-  setTargetOverride,
   updateShiftTemplate,
 } from "@/app/actions/staffing-targets";
 
@@ -31,7 +29,13 @@ const validWeekly = {
   departmentId: "dept-1",
   changes: [{ templateId: "tpl-d", role: "RN", days: ["MON", "TUE"], before: [4, 4], count: 5 }],
 };
-const validOverride = { templateId: "tpl-d", date: "2030-01-05", role: "RN", count: 6, reason: " Census ", expected: null };
+const validDates = {
+  departmentId: "dept-1",
+  dates: ["2030-01-05", "2030-01-06"],
+  cells: [{ templateId: "tpl-d", role: "RN", count: 6 }],
+  reason: " Census ",
+  expected: [{ templateId: "tpl-d", date: "2030-01-05", role: "RN", count: 5 }],
+};
 const validTemplate = {
   templateId: "tpl-d",
   before: { startMinute: 420, endMinute: 900, leadRequired: true },
@@ -40,9 +44,12 @@ const validTemplate = {
 
 const calls: [string, () => Promise<unknown>, ReturnType<typeof vi.fn>][] = [
   ["saveWeeklyTargets", () => saveWeeklyTargets(validWeekly), store.saveWeeklyTargets],
-  ["setTargetOverride", () => setTargetOverride(validOverride), store.setTargetOverride],
-  ["removeTargetOverride", () => removeTargetOverride({ overrideId: "o1" }), store.removeTargetOverride],
-  ["applySundayNumbers", () => applySundayNumbers({ departmentId: "dept-1", date: "2030-12-25" }), store.applySundayNumbers],
+  ["setDateTargets", () => setDateTargets(validDates), store.setDateTargets],
+  [
+    "resetDateTargets",
+    () => resetDateTargets({ departmentId: "dept-1", dates: validDates.dates, expected: validDates.expected }),
+    store.resetDateTargets,
+  ],
   ["updateShiftTemplate", () => updateShiftTemplate(validTemplate), store.updateShiftTemplate],
   [
     "setShiftPattern",
@@ -92,23 +99,23 @@ describe("staffing target actions: typed failures, never throws", () => {
     expect(store.saveWeeklyTargets).not.toHaveBeenCalled();
   });
 
-  it("setTargetOverride returns INVALID for an impossible date and trims the reason it passes on", async () => {
-    expect(await setTargetOverride({ ...validOverride, date: "2030-02-30" })).toMatchObject({
-      ok: false,
-      reason: "INVALID",
-      message: "Pick a valid date.",
-    });
-    expect(store.setTargetOverride).not.toHaveBeenCalled();
-
-    await setTargetOverride(validOverride);
-    expect(store.setTargetOverride).toHaveBeenCalledWith("admin-1", expect.objectContaining({ reason: "Census" }));
-    await setTargetOverride({ ...validOverride, reason: "   " });
-    expect(store.setTargetOverride).toHaveBeenLastCalledWith("admin-1", expect.objectContaining({ reason: null }));
+  it.each([
+    ["an impossible date", { dates: ["2030-02-30"] }, "Pick a valid date."],
+    ["no dates", { dates: [] }, "Pick at least one date."],
+    ["too many dates", { dates: Array(125).fill("2030-01-05") }, "Change up to 124 dates at a time."],
+    ["no numbers", { cells: [] }, "Nothing to save."],
+    ["the same number twice", { cells: [validDates.cells[0], validDates.cells[0]] }, "Bad change."],
+    ["an overlong reason", { reason: "x".repeat(201) }, "Keep the reason under 200 characters."],
+  ])("setDateTargets returns INVALID for %s", async (_label, change, message) => {
+    expect(await setDateTargets({ ...validDates, ...change })).toEqual({ ok: false, reason: "INVALID", message });
+    expect(store.setDateTargets).not.toHaveBeenCalled();
   });
 
-  it("setTargetOverride returns INVALID for an overlong reason", async () => {
-    const result = await setTargetOverride({ ...validOverride, reason: "x".repeat(201) });
-    expect(result).toMatchObject({ ok: false, reason: "INVALID" });
+  it("setDateTargets trims the reason it passes on, and a blank one is none", async () => {
+    await setDateTargets(validDates);
+    expect(store.setDateTargets).toHaveBeenCalledWith("admin-1", expect.objectContaining({ reason: "Census" }));
+    await setDateTargets({ ...validDates, reason: "   " });
+    expect(store.setDateTargets).toHaveBeenLastCalledWith("admin-1", expect.objectContaining({ reason: null }));
   });
 
   it("updateShiftTemplate refuses a zero-length or off-grid shift", async () => {
