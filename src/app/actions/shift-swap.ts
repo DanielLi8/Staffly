@@ -111,6 +111,8 @@ export interface SwapCandidateEntry {
   endsAt: Date;
   eligible: boolean;
   blockedReason: string | null;
+  /** Selectable, but the manager will be asked to approve overtime. */
+  warning: string | null;
 }
 
 /**
@@ -159,6 +161,7 @@ export async function listUnitSwapCandidates(giveShiftId: string): Promise<SwapC
         endsAt: row.endsAt,
         eligible: result.eligible,
         blockedReason: result.message,
+        warning: result.eligible ? result.warning : null,
       };
     });
 }
@@ -169,6 +172,8 @@ export interface GiveawayCandidateEntry {
   position: string | null;
   eligible: boolean;
   blockedReason: string | null;
+  /** Selectable, but the manager will be asked to approve overtime. */
+  warning: string | null;
 }
 
 /**
@@ -217,6 +222,7 @@ export async function listUnitGiveawayCandidates(
       position: m.user.position,
       eligible: result.eligible,
       blockedReason: result.message,
+      warning: result.eligible ? result.warning : null,
     };
   });
 }
