@@ -129,3 +129,17 @@ export function locationScheduleShiftWhere(
 ): Prisma.ShiftWhereInput {
   return { departmentId, startsAt: range, assignedWorkerId: { not: null }, status: { not: "CANCELLED" } };
 }
+
+/**
+ * The posted-but-unfilled shifts for an ALREADY-AUTHORIZED Location Schedule
+ * read (call {@link canViewLocationSchedule} first, as above), shown as the
+ * grid's visible gaps. Every actor allowed to see a department's schedule can
+ * already read its OPEN shifts (STAFF's `shiftReadScope` includes every OPEN
+ * shift), so this widens nothing.
+ */
+export function locationScheduleOpenShiftWhere(
+  departmentId: string,
+  range: { gte: Date; lt: Date }
+): Prisma.ShiftWhereInput {
+  return { departmentId, startsAt: range, status: "OPEN", assignedWorkerId: null };
+}

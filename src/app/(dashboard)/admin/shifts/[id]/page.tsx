@@ -265,6 +265,7 @@ function InfoRow({
 function formatActivityAction(action: string): string {
   const map: Record<string, string> = {
     SHIFT_CREATED: "Shift created",
+    UNIT_SCHEDULE_ENTERED: "Scheduled from the unit schedule",
     WORKER_ASSIGNED: "Worker assigned",
     SHIFT_CANCELLED: "Shift cancelled",
     SHIFT_CLOSED: "Shift closed",
