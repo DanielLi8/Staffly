@@ -4,12 +4,16 @@ vi.mock("@/lib/auth", async () => (await import("./race-helpers")).authModuleMoc
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 
 import { db } from "@/lib/db";
-import { approveShiftSwapRequest, denyShiftSwapRequest, listDecidedShiftSwaps } from "@/app/actions/shift-swap-approvals";
+import { approveShiftSwapRequest, denyShiftSwapRequest, listDecidedShiftSwaps, listPendingShiftSwapApprovals } from "@/app/actions/shift-swap-approvals";
 import {
   acceptShiftSwapRequest,
   createShiftSwapRequest,
+  listUnitGiveawayCandidates,
   rejectShiftSwapRequest,
 } from "@/app/actions/shift-swap";
+import { SWAP_OVERTIME_WARNING } from "@/lib/shift-swap/eligibility";
+import { personWarningKey } from "@/lib/schedule-rules";
+import { payPeriodFor } from "@/lib/schedule-rules/pay-period";
 import { as, cleanup, createFixtures, createShift, ROUNDS, wins, type RaceFixtures } from "./race-helpers";
 
 /**
@@ -17,6 +21,8 @@ import { as, cleanup, createFixtures, createShift, ROUNDS, wins, type RaceFixtur
  * plus the colleague's accept vs reject): every decision on a request, and
  * every reassignment of a shift, has exactly one winner.
  */
+
+const HOUR = 60 * 60 * 1000;
 
 let f: RaceFixtures;
 
@@ -115,6 +121,35 @@ describe("denying needs a reason", () => {
   });
 });
 
+describe("a giveaway that puts the colleague over 75 hours", () => {
+  it("goes out, reaches the manager with a warning, and is approved only once that is confirmed", async () => {
+    const [a, , c] = f.workers;
+    // Every other day from the start of a pay period no default fixture shift
+    // falls in: 6 x 12 h, then 12 h more, and never 7 days in a row.
+    const start = payPeriodFor(new Date(Date.now() + 700 * 24 * HOUR)).start.getTime();
+    const at = (day: number) => (start + day * 24 * HOUR + 12 * HOUR - Date.now()) / HOUR;
+    for (const day of [0, 2, 4, 6, 8, 10]) {
+      await createShift(f, { status: "ASSIGNED", assignedWorkerId: c.id, hoursAhead: at(day) });
+    }
+    const give = await createShift(f, { status: "ASSIGNED", assignedWorkerId: a.id, hoursAhead: at(12) });
+
+    const candidate = (await as(a, () => listUnitGiveawayCandidates(give.id))).find((x) => x.userId === c.id);
+    expect(candidate).toMatchObject({ eligible: true, warning: SWAP_OVERTIME_WARNING });
+
+    const created = await as(a, () => createShiftSwapRequest({ giveShiftId: give.id, kind: "GIVEAWAY", targetUserId: c.id }));
+    if (!created.ok) throw new Error(created.error);
+    expect(await as(c, () => acceptShiftSwapRequest(created.id))).toEqual({ ok: true });
+
+    const pending = (await as(f.sarah, () => listPendingShiftSwapApprovals())).find((r) => r.id === created.id)!;
+    const warnings = pending.receivers.flatMap((r) => r.check.warnings.map((w) => personWarningKey(r.userId, w)));
+    expect(warnings.length).toBeGreaterThan(0);
+
+    expect((await as(f.sarah, () => approveShiftSwapRequest(created.id))).ok).toBe(false);
+    expect(await as(f.sarah, () => approveShiftSwapRequest(created.id, warnings))).toEqual({ ok: true });
+    expect((await db.shift.findUniqueOrThrow({ where: { id: give.id } })).assignedWorkerId).toBe(c.id);
+  });
+});
+
 describe("R9: two approvals move the same shift", () => {
   it("two admins approving one request (a double click) reassign it once", async () => {
     const [a, b] = f.workers;
@@ -177,7 +212,7 @@ describe("R9: two approvals move the same shift", () => {
 describe("R14: a worker submits the same giveaway twice at once (double tap)", () => {
   it("creates one active request", async () => {
     // A colleague who isn't picking up shifts elsewhere in this file, so the
-    // 75-hour / 7-day pickup rules never refuse the request on their own.
+    // 7-day pickup rule never refuses the request on its own.
     const [a, , , d] = f.workers;
     for (let round = 0; round < ROUNDS; round++) {
       const shift = await createShift(f, { status: "ASSIGNED", assignedWorkerId: a.id });

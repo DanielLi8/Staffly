@@ -2,11 +2,12 @@
  * Receiving-side eligibility for a Shift Swap / Giveaway pickup.
  *
  * PURE: no DB, no clock. Counts with the schedule rule checker's helpers
- * (`src/lib/schedule-rules/`) but keeps the swap's own hard-block semantics
- * - the two rules the mockup's Step 2 blocks on, scoped to the PAY PERIOD:
+ * (`src/lib/schedule-rules/`). Two rules:
  *
- *   1. Total scheduled hours for the pay period would exceed 75.
- *   2. Picking up the shift would create 7 CONSECUTIVE CALENDAR DAYS
+ *   1. WARNS when total scheduled hours for the pay period would exceed 75.
+ *      The request still goes out: the manager sees the overtime in the inbox
+ *      and decides (Wei, 2026-12-22).
+ *   2. BLOCKS when picking up the shift would create 7 CONSECUTIVE CALENDAR DAYS
  *      (hospital-timezone) each having at least one assigned shift.
  *
  * "Consecutive" here is a judgment call the brief asked to be stated
@@ -25,19 +26,21 @@ import { MAX_CONSECUTIVE_DAYS, PAY_PERIOD_OVERTIME_HOURS } from "@/lib/schedule-
 export const MAX_PAY_PERIOD_HOURS = PAY_PERIOD_OVERTIME_HOURS;
 export const MAX_CONSECUTIVE_SHIFT_DAYS = MAX_CONSECUTIVE_DAYS;
 
-export type SwapEligibilityReason = "EXCEEDS_PAY_PERIOD_HOURS" | "EXCEEDS_CONSECUTIVE_SHIFTS";
+export type SwapEligibilityReason = "EXCEEDS_CONSECUTIVE_SHIFTS";
 
 /** A shift window with an optional id, so a shift appearing in both `newShift` and `existingShifts` (re-projecting an already-assigned shift) can be de-duplicated. */
 export type EligibilityShift = HoursWindow & { id?: string };
 
 /** The exact blocked-reason copy the UI must surface next to a grayed-out entry, matching the mockup verbatim. */
 export const SWAP_ELIGIBILITY_MESSAGES: Record<SwapEligibilityReason, string> = {
-  EXCEEDS_PAY_PERIOD_HOURS: `would exceed ${MAX_PAY_PERIOD_HOURS} hrs this pay period`,
   EXCEEDS_CONSECUTIVE_SHIFTS: `would be ${MAX_CONSECUTIVE_SHIFT_DAYS} consecutive shifts`,
 };
 
+/** Shown next to a colleague who can still be picked. */
+export const SWAP_OVERTIME_WARNING = `would exceed ${MAX_PAY_PERIOD_HOURS} hrs this pay period`;
+
 export type SwapEligibilityResult =
-  | { eligible: true; reason: null; message: null }
+  | { eligible: true; reason: null; message: null; warning: string | null }
   | { eligible: false; reason: SwapEligibilityReason; message: string };
 
 /**
@@ -56,16 +59,6 @@ export function evaluateReceivingEligibility(
 ): SwapEligibilityResult {
   const relevant = existingShifts.filter((s) => !(newShift.id && s.id === newShift.id));
 
-  const periodHours = payPeriodHours(relevant, newShift.startsAt) + windowHours(newShift);
-
-  if (periodHours > MAX_PAY_PERIOD_HOURS) {
-    return {
-      eligible: false,
-      reason: "EXCEEDS_PAY_PERIOD_HOURS",
-      message: SWAP_ELIGIBILITY_MESSAGES.EXCEEDS_PAY_PERIOD_HOURS,
-    };
-  }
-
   if (consecutiveDayStreak(relevant, newShift.startsAt) >= MAX_CONSECUTIVE_SHIFT_DAYS) {
     return {
       eligible: false,
@@ -74,5 +67,7 @@ export function evaluateReceivingEligibility(
     };
   }
 
-  return { eligible: true, reason: null, message: null };
+  const periodHours = payPeriodHours(relevant, newShift.startsAt) + windowHours(newShift);
+  const warning = periodHours > MAX_PAY_PERIOD_HOURS ? SWAP_OVERTIME_WARNING : null;
+  return { eligible: true, reason: null, message: null, warning };
 }
