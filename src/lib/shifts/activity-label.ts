@@ -5,6 +5,8 @@ import { SWAP_REASSIGNED_ACTION_LABEL } from "@/lib/shift-swap/audit";
 const ACTIVITY_LABEL: Record<string, string> = {
   SHIFT_CREATED: "Shift created",
   UNIT_SCHEDULE_ENTERED: "Scheduled from the unit schedule",
+  SCHEDULE_PUBLISHED: "Published from the schedule planner",
+  ROTATION_FILLED: "Scheduled from their rotation",
   WORKER_ASSIGNED: "Worker assigned",
   SHIFT_REOPENED: "Reopened - assignee deactivated",
   SHIFT_CANCELLED: "Shift cancelled",

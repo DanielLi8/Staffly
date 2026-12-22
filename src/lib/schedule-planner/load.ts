@@ -1,6 +1,8 @@
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { hospitalDate } from "@/lib/timezone";
-import { loadUnitSchedule, type UnitScheduleView } from "@/lib/unit-schedule/load";
+import { activeTemplates } from "@/lib/staffing/templates";
+import { loadUnitSchedule, type UnitScheduleTemplate, type UnitScheduleView } from "@/lib/unit-schedule/load";
 import { planMonths, suggestedFirstMonth } from "./period";
 import type { RotationDay } from "./rotation";
 import type { DraftShift } from "./store";
@@ -47,6 +49,14 @@ export async function loadDraftPreview(
   return { unit: { ...view.unit, availability: [] }, months: view.plan.months, draft: view.draft };
 }
 
+const rotationSelect = {
+  userId: true,
+  weeks: true,
+  startsOn: true,
+  version: true,
+  days: { select: { dayIndex: true, templateId: true }, orderBy: { dayIndex: "asc" } },
+} satisfies Prisma.StaffRotationSelect;
+
 export async function loadPlanner(
   departmentId: string,
   rawMonth: string | undefined,
@@ -71,13 +81,7 @@ export async function loadPlanner(
     loadUnitSchedule(departmentId, month, now),
     db.staffRotation.findMany({
       where: { departmentId },
-      select: {
-        userId: true,
-        weeks: true,
-        startsOn: true,
-        version: true,
-        days: { select: { dayIndex: true, templateId: true }, orderBy: { dayIndex: "asc" } },
-      },
+      select: rotationSelect,
     }),
     plan
       ? db.plannedShift.findMany({
@@ -106,5 +110,43 @@ export async function loadPlanner(
     draft,
     suggestedMonth,
     lastPublished,
+  };
+}
+
+/** What the rotation editor needs when it is opened away from the planner. */
+export interface RotationEditorData {
+  rotation: PlannerRotation | null;
+  others: { name: string; rotation: PlannerRotation }[];
+  /** The unit's shift types, its usual pattern first. */
+  templates: UnitScheduleTemplate[];
+  today: string;
+}
+
+export async function loadRotationEditor(
+  departmentId: string,
+  userId: string,
+  now = new Date()
+): Promise<RotationEditorData | null> {
+  const unit = await db.department.findUnique({
+    where: { id: departmentId },
+    select: {
+      shiftPattern: true,
+      shiftTemplates: {
+        select: { id: true, pattern: true, code: true, label: true, startMinute: true, endMinute: true, sortOrder: true },
+        orderBy: { sortOrder: "asc" },
+      },
+      rotations: { select: { ...rotationSelect, user: { select: { name: true } } }, orderBy: { user: { name: "asc" } } },
+    },
+  });
+  if (!unit) return null;
+  const all = unit.rotations.map(({ user, ...rotation }) => ({ name: user.name, rotation }));
+  return {
+    rotation: all.find((r) => r.rotation.userId === userId)?.rotation ?? null,
+    others: all.filter((r) => r.rotation.userId !== userId),
+    templates: [
+      ...activeTemplates(unit.shiftTemplates, unit.shiftPattern),
+      ...unit.shiftTemplates.filter((t) => t.pattern !== unit.shiftPattern),
+    ],
+    today: hospitalDate(now),
   };
 }
