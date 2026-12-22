@@ -17,7 +17,7 @@
  * | OVERLAP               | BLOCK        | BLOCK                         |
  * | UNAVAILABLE, TIME_OFF | BLOCK        | BLOCK                         |
  * | REST_GAP (short rest or back-to-back double) | BLOCK | NEEDS_REASON  |
- * | PAY_PERIOD_HOURS (reaches 75 h)              | BLOCK | HEADS_UP      |
+ * | PAY_PERIOD_HOURS (over 75 h)                 | BLOCK | HEADS_UP      |
  * | CONSECUTIVE_DAYS      | NEEDS_REASON | NEEDS_REASON                  |
  * | OUTSIDE_AVAILABILITY  | HEADS_UP     | HEADS_UP                      |
  * | NOT_DEPARTMENT_MEMBER | HEADS_UP     | HEADS_UP                      |
@@ -29,9 +29,9 @@
  */
 import { shiftAvailabilityConflict } from "@/lib/availability/conflicts";
 import { positionMatchesRole } from "@/lib/shifts/role-match";
-import { describeShift, formatHours } from "./describe";
+import { describeShift } from "./describe";
 import { consecutiveDayStreak } from "./hours";
-import { classifyPayType, doubleReason, otherShifts, restNeighbors, shiftsOverlap } from "./pay-type";
+import { classifyPayType, doubleReason, otherShifts, restNeighbors, shiftsOverlap, shortRestReason } from "./pay-type";
 import { SCHEDULE_POLICY, type SchedulePolicy } from "./policy";
 import type {
   AssignmentEvaluation,
@@ -119,9 +119,7 @@ export function evaluateAssignment(input: {
       issues.push({
         rule: "REST_GAP",
         severity: restSeverity,
-        message: `${formatHours(neighbor.gapHours)} h rest ${side === "before" ? "after" : "before"} ${describeShift(
-          neighbor.shift
-        )} - minimum is ${formatHours(policy.minRestHours)} h`,
+        message: shortRestReason(side, neighbor, policy),
         relatedShiftId: neighbor.shift.id,
       });
     }
@@ -129,7 +127,7 @@ export function evaluateAssignment(input: {
 
   const payType = classifyPayType(shift, person.shifts, policy);
   const { hoursAfter, overtimeLine } = payType.payPeriod;
-  if (hoursAfter >= overtimeLine) {
+  if (hoursAfter > overtimeLine) {
     issues.push({ rule: "PAY_PERIOD_HOURS", severity: planning ? "BLOCK" : "HEADS_UP", message: payType.reasons[0] });
   }
 

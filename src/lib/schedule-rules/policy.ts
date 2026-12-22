@@ -21,9 +21,10 @@
 export const DEFAULT_MIN_REST_HOURS = 12;
 
 /**
- * Hours in one 14-day pay period at which a worker is on overtime. Reaching
- * this line counts: the captain's rule is "75 hours and above" (decision
- * `overtime-line`). Fixed for every hospital, not a setting.
+ * Paid hours in one 14-day pay period past which a worker is on overtime.
+ * Landing exactly on the line is still straight time: "going over 75 hours in
+ * a pay period" (Wei, 2026-12-22, replacing the earlier "75 and above"), so
+ * ten 7.5 h shifts are a full straight-time period. Fixed for every hospital.
  */
 export const PAY_PERIOD_OVERTIME_HOURS = 75;
 
@@ -33,16 +34,16 @@ export const MAX_CONSECUTIVE_DAYS = 7;
 /**
  * Two of a person's shifts at most this far apart (end to start) are a
  * back-to-back double - Days then Evenings the same day, a Night straight into
- * a Day, or the reverse - which is overtime (decision `overtime-line`). The
- * captain's examples all touch end to start; an hour covers a short handover
- * gap without calling an ordinary short-rest booking a double.
+ * a Day, or the reverse. Any rest under `minRestHours` is overtime; a double is
+ * the extreme case, named as such and overtime even with no minimum rest set.
+ * An hour covers a short handover gap.
  */
 export const DOUBLE_MAX_GAP_MINUTES = 60;
 
 export interface SchedulePolicy {
-  /** Under this many hours between two shifts is short rest (double booking). */
+  /** Under this many hours between two shifts is short rest: a warning, and overtime. */
   minRestHours: number;
-  /** Reaching this many hours in a pay period is overtime. */
+  /** More than this many paid hours in a pay period is overtime. */
   payPeriodOvertimeHours: number;
   /** This many consecutive days with a shift needs a reason. */
   maxConsecutiveDays: number;

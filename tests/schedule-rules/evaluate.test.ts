@@ -194,50 +194,61 @@ describe("PAY_PERIOD_HOURS and pay type", () => {
       payType: "STRAIGHT",
       label: "Straight time",
       overtimeHours: 0,
-      reasons: ["36 → 44 h of 75 h - pay period Oct 18-31"],
+      reasons: ["34.5 → 42 h of 75 h - pay period Oct 18-31"],
     });
   });
 
-  const at67 = [...everyOtherDay12h(5), shift("short", "2026-10-28", [7, 14])]; // 60 + 7 = 67 h
+  const at67_5 = [...everyOtherDay12h(5), shift("short", "2026-10-28", [7, 17.5])]; // 57.5 + 10 = 67.5 paid h
 
-  it("is overtime when the shift lands exactly on 75 h (reaching the line counts)", () => {
-    const result = evaluate(candidate("2026-10-30", DAY), { shifts: at67 });
+  it("is straight time when the shift lands exactly on 75 h (only going over counts)", () => {
+    const result = evaluate(candidate("2026-10-30", DAY), { shifts: at67_5 });
     expect(result.payType).toMatchObject({
-      payType: "OVERTIME",
+      payType: "STRAIGHT",
       overtimeHours: 0,
-      reasons: ["would reach 75 h of 75 h - pay period Oct 18-31"],
-      payPeriod: { label: "Oct 18-31", hoursBefore: 67, hoursAfter: 75, overtimeLine: 75 },
+      payPeriod: { label: "Oct 18-31", hoursBefore: 67.5, hoursAfter: 75, overtimeLine: 75 },
     });
-    expect(rules(result)).toEqual(["PAY_PERIOD_HOURS:HEADS_UP"]);
-  });
-
-  it("is straight time just under 75 h", () => {
-    const result = evaluate(candidate("2026-10-30", [7, 14.75]), { shifts: at67 });
-    expect(result.payType.payType).toBe("STRAIGHT");
-    expect(result.payType.reasons).toEqual(["67 → 74.75 h of 75 h - pay period Oct 18-31"]);
     expect(result.issues).toEqual([]);
   });
 
+  it("fits a full-time rotation of ten 8 h shifts while PLANNING, and blocks the eleventh", () => {
+    const ten = ["19", "20", "21", "22", "23", "26", "27", "28", "29", "30"];
+    const nine = ten.slice(0, 9).map((d) => shift(`d${d}`, `2026-10-${d}`, DAY));
+    const tenth = evaluate(candidate("2026-10-30", DAY), { shifts: nine }, "PLANNING");
+    expect(tenth.blocked).toBe(false);
+    expect(tenth.payType).toMatchObject({ payType: "STRAIGHT", payPeriod: { hoursAfter: 75 } });
+
+    const all = ten.map((d) => shift(`d${d}`, `2026-10-${d}`, DAY));
+    const eleventh = evaluate(candidate("2026-10-25", DAY), { shifts: all }, "PLANNING");
+    expect(rules(eleventh)).toContain("PAY_PERIOD_HOURS:BLOCK");
+  });
+
+  it("is overtime just over 75 h", () => {
+    const result = evaluate(candidate("2026-10-30", [7, 15.25]), { shifts: at67_5 });
+    expect(result.payType).toMatchObject({ payType: "OVERTIME", overtimeHours: 0.25 });
+    expect(result.payType.reasons).toEqual(["would reach 75.25 h of 75 h - pay period Oct 18-31"]);
+    expect(rules(result)).toEqual(["PAY_PERIOD_HOURS:HEADS_UP"]);
+  });
+
   it("counts only the hours past the line as overtime", () => {
-    const result = evaluate(candidate("2026-10-30", DAY), { shifts: everyOtherDay12h(6) }); // 72 + 8
-    expect(result.payType.overtimeHours).toBe(5);
-    expect(result.payType.reasons).toEqual(["would reach 80 h of 75 h - pay period Oct 18-31"]);
+    const result = evaluate(candidate("2026-10-30", DAY), { shifts: everyOtherDay12h(6) }); // 69 + 7.5
+    expect(result.payType.overtimeHours).toBe(1.5);
+    expect(result.payType.reasons).toEqual(["would reach 76.5 h of 75 h - pay period Oct 18-31"]);
   });
 
   it("makes the whole shift overtime when already at or over the line", () => {
-    const shifts = [...everyOtherDay12h(6), shift("d29", "2026-10-29", DAY)]; // 80 h
+    const shifts = [...everyOtherDay12h(6), shift("d29", "2026-10-29", DAY)]; // 76.5 h
     const result = evaluate(candidate("2026-10-31", DAY), { shifts });
-    expect(result.payType.overtimeHours).toBe(8);
-    expect(result.payType.reasons).toEqual(["already at 80 h of 75 h, so all 8 h are overtime - pay period Oct 18-31"]);
+    expect(result.payType.overtimeHours).toBe(7.5);
+    expect(result.payType.reasons).toEqual(["already at 76.5 h of 75 h, so all 7.5 h are overtime - pay period Oct 18-31"]);
   });
 
   it("blocks pay-period overtime while PLANNING (a schedule is never first posted with overtime)", () => {
-    const result = evaluate(candidate("2026-10-30", DAY), { shifts: at67 }, "PLANNING");
+    const result = evaluate(candidate("2026-10-30", DAY), { shifts: everyOtherDay12h(6) }, "PLANNING");
     expect(result.blocked).toBe(true);
     expect(result.issues[0]).toMatchObject({
       rule: "PAY_PERIOD_HOURS",
       severity: "BLOCK",
-      message: "would reach 75 h of 75 h - pay period Oct 18-31",
+      message: "would reach 76.5 h of 75 h - pay period Oct 18-31",
     });
   });
 
@@ -250,17 +261,17 @@ describe("PAY_PERIOD_HOURS and pay type", () => {
 
   it("counts the 9 h fall-back night in the pay period it starts in", () => {
     // Sat Oct 31 23:00 EDT -> Sun Nov 1 07:00 EST = 9 h, in Oct 18-31.
-    const shifts = [...everyOtherDay12h(5), shift("short", "2026-10-28", [7, 13])]; // 66 h
+    const shifts = [...everyOtherDay12h(5), shift("short", "2026-10-28", [7, 17])]; // 67 h
     const night = candidate("2026-10-31", NIGHT);
     expect((night.endsAt.getTime() - night.startsAt.getTime()) / 3_600_000).toBe(9);
     const result = evaluate(night, { shifts });
-    expect(result.payType.reasons).toEqual(["would reach 75 h of 75 h - pay period Oct 18-31"]);
+    expect(result.payType.reasons).toEqual(["would reach 75.5 h of 75 h - pay period Oct 18-31"]);
   });
 
   it("starts the count again in the next pay period", () => {
     const result = evaluate(candidate("2026-11-01", DAY), { shifts: everyOtherDay12h(6) });
     expect(result.payType.payType).toBe("STRAIGHT");
-    expect(result.payType.reasons).toEqual(["0 → 8 h of 75 h - pay period Nov 1-14"]);
+    expect(result.payType.reasons).toEqual(["0 → 7.5 h of 75 h - pay period Nov 1-14"]);
   });
 
   it("counts hours worked in other departments", () => {
@@ -272,7 +283,7 @@ describe("PAY_PERIOD_HOURS and pay type", () => {
     const result = evaluate(candidate("2026-10-20", EVENING), { shifts: [shift("d1", "2026-10-20", DAY)] });
     expect(result.payType).toMatchObject({
       payType: "OVERTIME",
-      overtimeHours: 8,
+      overtimeHours: 7.5,
       reasons: ["back-to-back double after Day 07-15 Tue Oct 20"],
     });
   });
@@ -282,24 +293,34 @@ describe("PAY_PERIOD_HOURS and pay type", () => {
     expect(result.payType.reasons).toEqual(["back-to-back double before Evening 15-23 Tue Oct 20"]);
   });
 
-  it("counts a short handover gap as a double but not ordinary short rest", () => {
+  it("calls a short handover gap a double, and any other gap under 12 h short-rest overtime", () => {
     const halfHour = evaluate(candidate("2026-10-20", [15.5, 23.5]), { shifts: [shift("d1", "2026-10-20", DAY)] });
     expect(halfHour.payType.payType).toBe("OVERTIME");
     expect(halfHour.payType.reasons).toEqual(["back-to-back double after Day 07-15 Tue Oct 20"]);
 
     const shortRest = evaluate(candidate("2026-10-21", DAY), { shifts: [shift("e1", "2026-10-20", EVENING)] });
-    expect(shortRest.payType.payType).toBe("STRAIGHT");
+    expect(shortRest.payType).toMatchObject({
+      payType: "OVERTIME",
+      overtimeHours: 7.5,
+      reasons: ["8 h rest after Evening 15-23 Tue Oct 20 - minimum is 12 h"],
+    });
     expect(shortRest.needsReason).toBe(true);
   });
 
+  it("keeps back-to-back 07-19 days straight time: exactly 12 h apart is enough rest", () => {
+    const result = evaluate(candidate("2026-10-21", [7, 19]), { shifts: [shift("d1", "2026-10-20", [7, 19])] });
+    expect(result.payType.payType).toBe("STRAIGHT");
+    expect(result.issues).toEqual([]);
+  });
+
   it("lists every overtime cause", () => {
-    const shifts = [...everyOtherDay12h(5), shift("e30", "2026-10-30", EVENING)]; // 68 h
+    const shifts = [...everyOtherDay12h(5), shift("s28", "2026-10-28", [7, 14]), shift("e30", "2026-10-30", EVENING)]; // 71.5 h
     const result = evaluate(candidate("2026-10-30", DAY), { shifts });
     expect(result.payType.reasons).toEqual([
-      "would reach 76 h of 75 h - pay period Oct 18-31",
+      "would reach 79 h of 75 h - pay period Oct 18-31",
       "back-to-back double before Evening 15-23 Fri Oct 30",
     ]);
-    expect(result.payType.overtimeHours).toBe(8);
+    expect(result.payType.overtimeHours).toBe(7.5);
   });
 });
 
