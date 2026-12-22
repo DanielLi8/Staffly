@@ -28,7 +28,8 @@ describe("roleAbbreviation (SMS shrinking)", () => {
     ["registered nurse", "RN"],
     ["Registered Nurse (RN)", "RN"],
     ["Registered Practical Nurse", "RPN"],
-    ["Personal Support Worker", "PSW"],
+    ["Healthcare Aide", "HCA"],
+    ["Personal Support Worker", "HCA"],
     ["Emergency MD", null],
   ])("%j -> %j", (input, expected) => {
     expect(roleAbbreviation(input)).toBe(expected);

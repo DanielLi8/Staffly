@@ -175,7 +175,7 @@ describe("submitBid - the single accept path", () => {
   });
 
   it("rejects (no bid) when the worker's position doesn't match the shift's required role", async () => {
-    dbMock.user.findUnique.mockResolvedValue({ name: "Thomas Nguyen", position: "Personal Support Worker" });
+    dbMock.user.findUnique.mockResolvedValue({ name: "Thomas Nguyen", position: "Healthcare Aide" });
     const result = await submitBid({ shiftId: "shift-1", workerId: "w", scope: "FULL", source: "IN_APP" });
     expect(result).toEqual({ ok: false, reason: "POSITION_MISMATCH" });
     expect(dbMock.shiftBid.upsert).not.toHaveBeenCalled();

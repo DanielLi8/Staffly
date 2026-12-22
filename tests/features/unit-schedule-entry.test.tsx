@@ -202,10 +202,10 @@ describe("UnitScheduleEntry", () => {
     ).toBeInTheDocument();
   });
 
-  it("always counts RN, RPN and PSW, even where the unit has no target for one", () => {
+  it("always counts RN, RPN and aides, even where the unit has no target for one", () => {
     render(<UnitScheduleEntry view={view()} />);
     expect(count(/^Day RPN on Tue, Jan 8:/)).toMatch(/0 scheduled of 0 needed/);
-    expect(count(/^Day PSW on Tue, Jan 8:/)).toMatch(/0 scheduled of 0 needed/);
+    expect(count(/^Day HCA on Tue, Jan 8:/)).toMatch(/0 scheduled of 0 needed/);
   });
 
   it("keeps past days read-only", () => {

@@ -1,7 +1,8 @@
 import { normalizeRoleLabel } from "@/lib/shifts/role-match";
 
 /**
- * The canonical clinical positions (captain decision 2026-10-15). The ONE list
+ * The canonical clinical positions (captain decision 2026-10-15; the two aide
+ * positions became one Healthcare Aide, Wei 2026-12-22). The ONE list
  * both sides of position matching pick from: an admin sets `User.position` to a
  * `label` on the Staff page, and the shift form posts the same `label` as
  * `Shift.roleNeeded` (`SHIFT_ROLES` in `src/lib/shifts/roles.ts`). The code
@@ -11,8 +12,7 @@ import { normalizeRoleLabel } from "@/lib/shifts/role-match";
 export const POSITIONS = [
   { code: "RN", label: "Registered Nurse" },
   { code: "RPN", label: "Registered Practical Nurse" },
-  { code: "PSW", label: "Personal Support Worker" },
-  { code: "CNA", label: "Certified Nursing Assistant" },
+  { code: "HCA", label: "Healthcare Aide" },
   { code: "RT", label: "Respiratory Therapist" },
   { code: "MD", label: "Physician" },
 ] as const;

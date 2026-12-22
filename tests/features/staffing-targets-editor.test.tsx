@@ -41,7 +41,7 @@ function view(overrides: Partial<StaffingTargetsView> = {}): StaffingTargetsView
     weekly: [
       // Day RN: 5 weekdays, 4 weekends.
       ...ALL.map((dayOfWeek) => ({ templateId: "d", dayOfWeek, role: "RN" as const, count: WEEKDAYS.includes(dayOfWeek) ? 5 : 4 })),
-      // Day PSW differs across the weekdays (Mon 3, the rest 2).
+      // Day HCA differs across the weekdays (Mon 3, the rest 2).
       ...WEEKDAYS.map((dayOfWeek) => ({ templateId: "d", dayOfWeek, role: "PSW" as const, count: dayOfWeek === "MON" ? 3 : 2 })),
     ],
     overrides: [
@@ -74,7 +74,7 @@ describe("StaffingTargetsEditor - weekly numbers", () => {
     render(<StaffingTargetsEditor view={view()} />);
     expect(screen.getByRole("textbox", { name: "Day RN, weekdays" })).toHaveValue("5");
     expect(screen.getByRole("textbox", { name: "Day RN, weekends" })).toHaveValue("4");
-    const varies = screen.getByRole("textbox", { name: /^Day PSW, weekdays \(varies: Mon 3, Tue 2/ });
+    const varies = screen.getByRole("textbox", { name: /^Day HCA, weekdays \(varies: Mon 3, Tue 2/ });
     expect(varies).toHaveValue("");
     expect(varies).toHaveAttribute("placeholder", "2–3");
     // Only the department's 8-hour shifts carry targets.
@@ -100,7 +100,7 @@ describe("StaffingTargetsEditor - weekly numbers", () => {
 
   it("sets every day of a varying group when the admin types a number", async () => {
     render(<StaffingTargetsEditor view={view()} />);
-    fireEvent.change(screen.getByRole("textbox", { name: /^Day PSW, weekdays/ }), { target: { value: "3" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /^Day HCA, weekdays/ }), { target: { value: "3" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(actions.saveWeeklyTargets).toHaveBeenCalled());
     // Monday was already 3, so only Tue-Fri change.

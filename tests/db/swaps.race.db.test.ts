@@ -155,7 +155,7 @@ describe("swaps stay within one discipline", () => {
   it("hides, refuses, and won't approve a colleague in another role", async () => {
     const [a, b, , d] = f.workers;
     const original = d.position;
-    await db.user.update({ where: { id: d.id }, data: { position: "Personal Support Worker" } });
+    await db.user.update({ where: { id: d.id }, data: { position: "Healthcare Aide" } });
     try {
       const give = await createShift(f, { status: "ASSIGNED", assignedWorkerId: a.id });
       const theirs = await createShift(f, { status: "ASSIGNED", assignedWorkerId: d.id });

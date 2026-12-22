@@ -6,7 +6,7 @@ describe("sameDiscipline", () => {
     ["Registered Nurse", "Registered Nurse", true],
     ["Registered Nurse (RN)", "registered  nurse", true],
     ["Registered Nurse", "Registered Practical Nurse", false],
-    ["Registered Nurse", "Personal Support Worker", false],
+    ["Registered Nurse", "Healthcare Aide", false],
     ["Registered Nurse", null, false],
     [null, null, false],
     ["", "", false],

@@ -204,7 +204,6 @@ export function UnitMonthTable({
                         className="sticky left-0 z-10 border-r border-neutral-100 bg-white px-3 py-0.5 text-left text-sm font-medium text-neutral-700"
                       >
                         {STAFFING_ROLE_LABEL[r.role]}
-                        {r.role === "PSW" && <span className="text-2xs font-normal text-neutral-600"> (aide)</span>}
                       </th>
                       {dayKeys.map((d) => {
                         const cell = r.cells.get(d)!;
