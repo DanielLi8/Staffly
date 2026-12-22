@@ -10,6 +10,8 @@ const actions = vi.hoisted(() => ({
   setUnitNeed: vi.fn(),
 }));
 vi.mock("@/app/actions/unit-schedule", () => actions);
+const rotation = vi.hoisted(() => ({ getStaffRotation: vi.fn(), saveStaffRotation: vi.fn(), fillFromStaffRotation: vi.fn() }));
+vi.mock("@/app/actions/schedule-planner", () => rotation);
 
 import { UnitScheduleEntry } from "@/features/unit-schedule/unit-schedule-entry";
 import type { UnitPeriodView } from "@/lib/unit-schedule/load";
@@ -206,6 +208,38 @@ describe("UnitScheduleEntry", () => {
     render(<UnitScheduleEntry view={view()} />);
     expect(count(/^Day RPN on Tue, Jan 8:/)).toMatch(/0 scheduled of 0 needed/);
     expect(count(/^Day HCA on Tue, Jan 8:/)).toMatch(/0 scheduled of 0 needed/);
+  });
+
+  it("adds all of someone's shifts from a rotation template, and lists the days left out", async () => {
+    Object.values(rotation).forEach((a) => a.mockReset());
+    const v = view();
+    rotation.getStaffRotation.mockResolvedValue({ rotation: null, others: [], templates: v.templates, today: v.today });
+    rotation.saveStaffRotation.mockResolvedValue({ ok: true, message: "", skipped: [] });
+    rotation.fillFromStaffRotation
+      .mockResolvedValueOnce({ ok: false, message: "January 2030 is being built as a draft." })
+      .mockResolvedValue({
+        ok: true,
+        message: "Added 29 shifts for Ben Ito.",
+        skipped: [{ userId: "ben", name: "Ben Ito", date: "2030-01-08", code: "D", message: "Marked not available" }],
+      });
+    render(<UnitScheduleEntry view={v} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add Ben Ito's rotation" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use this template" }));
+    const save = screen.getByRole("button", { name: "Save and add 30 shifts" });
+    fireEvent.click(save);
+    expect(await screen.findByText("January 2030 is being built as a draft.")).toBeInTheDocument();
+    fireEvent.click(save);
+
+    expect(await screen.findByRole("dialog", { name: "Added 29 shifts for Ben Ito." })).toHaveTextContent(
+      "Tue, Jan 8 D: Marked not available"
+    );
+    // The rotation was saved on the first try, so the retry only fills.
+    expect(rotation.saveStaffRotation).toHaveBeenCalledTimes(1);
+    expect(rotation.saveStaffRotation.mock.calls[0][0]).toMatchObject({ userId: "ben", weeks: 1, expectedVersion: null });
+    expect(rotation.fillFromStaffRotation).toHaveBeenLastCalledWith(
+      expect.objectContaining({ departmentId: "med", userId: "ben", from: "2030-01-07" })
+    );
+    expect(refresh).toHaveBeenCalled();
   });
 
   it("keeps past days read-only", () => {
