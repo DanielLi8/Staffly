@@ -21,7 +21,8 @@ function overlaps(a: TimedItem, b: TimedItem): boolean {
   return a.startsAt < b.endsAt && b.startsAt < a.endsAt;
 }
 
-function covers(windows: TimedItem[], target: TimedItem): boolean {
+/** Do these windows, taken together, cover all of `target` with no gap? */
+export function availabilityCovers(windows: readonly TimedItem[], target: TimedItem): boolean {
   let reached = target.startsAt.getTime();
   const sorted = [...windows].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
   for (const w of sorted) {
@@ -47,10 +48,16 @@ export function shiftAvailabilityConflict(
   if (!declared) return null;
 
   const available = touching.filter((r) => r.status === "AVAILABLE");
-  return covers(available, shift) ? null : "OUTSIDE_AVAILABILITY";
+  return availabilityCovers(available, shift) ? null : "OUTSIDE_AVAILABILITY";
 }
 
 export const CONFLICT_LABELS: Record<ShiftAvailabilityConflict, string> = {
   UNAVAILABLE: "You marked yourself not available during this shift",
   OUTSIDE_AVAILABILITY: "This shift falls outside your availability",
+};
+
+/** The same conflicts, worded for an admin looking at someone else's schedule. */
+export const CONFLICT_LABELS_ADMIN: Record<ShiftAvailabilityConflict, string> = {
+  UNAVAILABLE: "marked not available during this shift",
+  OUTSIDE_AVAILABILITY: "shift is outside their availability",
 };
