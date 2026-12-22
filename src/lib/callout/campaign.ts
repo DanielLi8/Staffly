@@ -387,7 +387,7 @@ export async function dispatchOpeningTier(
     {
       actorId: actor.actorId,
       action: "CALLOUT_TIER1_SENT",
-      details: `Tier 1 callout opened to ${targeted} department staff at straight time.`,
+      details: `Tier 1 callout opened to ${targeted} available department staff at straight time.`,
     }
   );
   if (!claimed) {

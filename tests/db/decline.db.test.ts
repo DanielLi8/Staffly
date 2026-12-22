@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { liveRevision } from "@/lib/live/revision";
 import { submitBid } from "@/lib/outreach/accept";
 import { recordDecline } from "@/lib/outreach/decline";
-import { startCalloutCampaign, runTierOutreach } from "@/lib/callout/campaign";
+import { runTierOutreach } from "@/lib/callout/campaign";
 import { loadFillDashboard } from "@/lib/callout/dashboard";
 
 /**
@@ -45,7 +45,9 @@ beforeAll(async () => {
     },
   });
   shiftId = shift.id;
-  await startCalloutCampaign(shiftId);
+  // On tier 1 with nobody contacted. Starting it for real would skip straight to
+  // tier 2 whenever the seed leaves nobody available in the unit.
+  await db.calloutCampaign.create({ data: { shiftId, status: "RUNNING", tier1EnteredAt: new Date() } });
 });
 
 afterAll(async () => {

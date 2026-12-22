@@ -160,10 +160,10 @@ describe("posting a cover callout", () => {
       coverShiftId: cover.id,
       decidedById: f.james.id,
     });
-    // The fixture workers are all in the shift's unit (tier 1): the
+    // The fixture workers are in the shift's unit with no availability entered (tier 2): the
     // dashboard counts the two colleagues there, never the worker who is sick.
     const dashboard = await loadFillDashboard(cover.id);
-    expect(dashboard?.tiers.find((t) => t.tier === 1)?.candidateCount).toBe(f.workers.length - 1);
+    expect(dashboard?.tiers.find((t) => t.tier === 2)?.candidateCount).toBe(f.workers.length - 1);
     // The original stays a sick call; the cover is a separate shift.
     expect((await db.shift.findUniqueOrThrow({ where: { id: original.id } })).status).toBe("SICK_CALL");
   });

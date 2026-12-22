@@ -67,16 +67,28 @@ describe("windowsOverlap", () => {
 });
 
 describe("tierFor", () => {
-  it("puts department staff at straight time in tier 1, whatever availability they declared", () => {
+  it("puts department staff whose available time covers the shift in tier 1", () => {
     const er = { departmentIds: ["dept-er"] };
     expect(tierFor(staff({ id: "a", ...er, availabilities: [AVAILABLE_WINDOW] }), SHIFT)).toBe(1);
-    expect(tierFor(staff({ id: "b", ...er }), SHIFT)).toBe(1);
-    expect(tierFor(staff({ id: "c", ...er, availabilities: [{ ...AVAILABLE_WINDOW, status: "TENTATIVE" }] }), SHIFT)).toBe(1);
+    const mid = new Date("2026-08-12T15:00:00Z");
+    const twoBlocks = [
+      { ...AVAILABLE_WINDOW, endsAt: mid },
+      { ...AVAILABLE_WINDOW, startsAt: mid },
+    ];
+    expect(tierFor(staff({ id: "b", ...er, availabilities: twoBlocks }), SHIFT)).toBe(1);
+    expect(tierFor(staff({ id: "c", ...er, availabilities: twoBlocks.slice(0, 1) }), SHIFT)).toBe(2);
+  });
+
+  it("puts department staff who didn't enter availability in tier 2, not nowhere", () => {
+    const er = { departmentIds: ["dept-er"] };
+    expect(tierFor(staff({ id: "a", ...er }), SHIFT)).toBe(2);
+    expect(tierFor(staff({ id: "b", ...er, availabilities: [{ ...AVAILABLE_WINDOW, status: "TENTATIVE" }] }), SHIFT)).toBe(2);
   });
 
   it("puts straight-time staff from another department in tier 2", () => {
     expect(tierFor(staff({ id: "e", departmentIds: ["dept-icu"] }), SHIFT)).toBe(2);
     expect(tierFor(staff({ id: "f", departmentIds: [] }), SHIFT)).toBe(2);
+    expect(tierFor(staff({ id: "g", departmentIds: ["dept-icu"], availabilities: [AVAILABLE_WINDOW] }), SHIFT)).toBe(2);
   });
 
   it("puts anyone it would be overtime for in tier 3, in any department", () => {
@@ -119,7 +131,12 @@ describe("buildTierRoster", () => {
     departmentIds: ["dept-er"],
     availabilities: [AVAILABLE_WINDOW],
   });
-  const mostHours = staff({ id: "hours", seniorityHours: 12000, departmentIds: ["dept-er"] });
+  const mostHours = staff({
+    id: "hours",
+    seniorityHours: 12000,
+    departmentIds: ["dept-er"],
+    availabilities: [AVAILABLE_WINDOW],
+  });
   const otherDept = staff({ id: "other", seniorityRank: 3, departmentIds: ["dept-icu"] });
   const overtime = staff({ id: "overtime", seniorityHours: 20000, payType: "OVERTIME", departmentIds: ["dept-er"] });
   const refused = staff({
