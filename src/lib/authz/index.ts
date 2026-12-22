@@ -77,10 +77,14 @@ export function shiftListWhere(
 
 /**
  * Shifts a worker can bid on right now: their read scope narrowed by the bid
- * window (see `bidAcceptance` in `src/lib/shifts/bid-window.ts`).
+ * window (see `bidAcceptance` in `src/lib/shifts/bid-window.ts`), minus a cover
+ * callout for their own sick call (`submitBid` refuses that bid too).
  */
 export function workerAvailableShiftWhere(actor: Actor, now = new Date()): Prisma.ShiftWhereInput {
-  return shiftListWhere(actor, biddableShiftWhere(now));
+  return shiftListWhere(actor, {
+    ...biddableShiftWhere(now),
+    NOT: { coversSickCall: { is: { workerId: actor.id } } },
+  });
 }
 
 /**

@@ -19,13 +19,13 @@ export default async function AdminShiftsPage({
   if (!session || session.user.role !== "ADMIN") redirect("/worker/shifts");
 
   const activeStatus = searchParams.status ?? "OPEN";
-  const validStatuses = ["OPEN", "ASSIGNED", "CLOSED", "CANCELLED", "all"] as const;
+  const validStatuses = ["OPEN", "ASSIGNED", "SICK_CALL", "CLOSED", "CANCELLED", "all"] as const;
   const filter = validStatuses.includes(activeStatus as (typeof validStatuses)[number])
     ? activeStatus
     : "OPEN";
 
   const shifts = await db.shift.findMany({
-    where: filter !== "all" ? { status: filter as "OPEN" | "ASSIGNED" | "CLOSED" | "CANCELLED" } : {},
+    where: filter !== "all" ? { status: filter as Exclude<(typeof validStatuses)[number], "all"> } : {},
     orderBy: { startsAt: "asc" },
     include: shiftCardInclude,
   });
@@ -33,6 +33,7 @@ export default async function AdminShiftsPage({
   const tabs = [
     { label: "Open", value: "OPEN" },
     { label: "Assigned", value: "ASSIGNED" },
+    { label: "Sick calls", value: "SICK_CALL" },
     { label: "Closed", value: "CLOSED" },
     { label: "All", value: "all" },
   ];

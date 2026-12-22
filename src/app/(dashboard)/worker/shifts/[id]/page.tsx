@@ -30,6 +30,7 @@ export default async function WorkerShiftDetailPage({ params }: { params: { id: 
       include: {
         createdBy: { select: { name: true } },
         department: { select: { id: true, name: true, code: true } },
+        coversSickCall: { select: { workerId: true } },
       },
     }),
     db.shiftBid.findUnique({
@@ -59,6 +60,8 @@ export default async function WorkerShiftDetailPage({ params }: { params: { id: 
 
   const acceptance = bidAcceptance(shift);
   const positionMismatch = !positionMatchesRole(worker?.position, shift.roleNeeded);
+  // The cover for this worker's own sick call: submitBid refuses their bid.
+  const coversOwnSickCall = shift.coversSickCall?.workerId === session.user.id;
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -137,19 +140,29 @@ export default async function WorkerShiftDetailPage({ params }: { params: { id: 
       <Card>
         <CardHeader>
           <CardTitle>
-            {!acceptance.open ? "Bidding closed" : existingBid ? "Update your bid" : "Bid on this shift"}
+            {!acceptance.open || coversOwnSickCall
+              ? "Bidding closed"
+              : existingBid
+                ? "Update your bid"
+                : "Bid on this shift"}
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <BidForm
-            shiftId={shift.id}
-            shiftStartsAtIso={shift.startsAt.toISOString()}
-            shiftEndsAtIso={shift.endsAt.toISOString()}
-            existingBid={existingBid}
-            acceptance={acceptance}
-            positionMismatch={positionMismatch}
-            decline={decline ? { via: decline.source } : null}
-          />
+          {coversOwnSickCall ? (
+            <div className="px-4 py-3 bg-neutral-50 border border-neutral-200 rounded-md text-sm text-neutral-600">
+              This shift covers your sick call, so you can&apos;t bid on it.
+            </div>
+          ) : (
+            <BidForm
+              shiftId={shift.id}
+              shiftStartsAtIso={shift.startsAt.toISOString()}
+              shiftEndsAtIso={shift.endsAt.toISOString()}
+              existingBid={existingBid}
+              acceptance={acceptance}
+              positionMismatch={positionMismatch}
+              decline={decline ? { via: decline.source } : null}
+            />
+          )}
         </CardContent>
       </Card>
     </div>

@@ -17,6 +17,10 @@ enum ShiftStatus {
   ASSIGNED
   CLOSED
   CANCELLED
+  /// The assigned worker called in sick. Terminal, like CANCELLED: the worker
+  /// is taken off (`assignedWorkerId` null, who it was lives on `SickCall`) and
+  /// any cover is a NEW linked shift, never this one reopened.
+  SICK_CALL
 }
 
 enum BidStatus {
@@ -45,6 +49,7 @@ enum NotificationType {
   SWAP_APPROVAL_NEEDED
   SWAP_APPROVED
   SWAP_DENIED
+  SHIFT_SICK_CALL
 }
 
 enum AvailabilityStatus {
@@ -172,6 +177,9 @@ model User {
   swapRequestsMade      ShiftSwapRequest[]       @relation("SwapRequester")
   swapRequestsReceived  ShiftSwapRequest[]       @relation("SwapTarget")
   swapRequestsApproved  ShiftSwapRequest[]       @relation("SwapApprovedBy")
+  sickCalls             SickCall[]                @relation("SickCallWorker")
+  sickCallsRecorded     SickCall[]                @relation("SickCallRecordedBy")
+  sickCallsDecided      SickCall[]                @relation("SickCallDecidedBy")
 
   accounts Account[]
   sessions Session[]
@@ -321,6 +329,10 @@ model Shift {
 
   bids                 ShiftBid[]
   notifications        Notification[]
+  /// Set when this shift's worker called in sick (status SICK_CALL).
+  sickCall             SickCall?          @relation("SickCallShift")
+  /// Set when this shift was posted to cover someone else's sick call.
+  coversSickCall       SickCall?          @relation("SickCallCover")
   activities           ShiftActivity[]
   outreachAttempts     OutreachAttempt[]
   declines             ShiftDecline[]
@@ -582,4 +594,36 @@ model VerificationToken {
   expires    DateTime
 
   @@unique([identifier, token])
+}
+
+/// What the admin chose after recording a sick call. PENDING until they decide.
+enum SickCallStatus {
+  PENDING
+  COVER_POSTED
+  LEFT_UNCOVERED
+}
+
+/// A worker calling in sick for one assigned shift. Recording it takes them off
+/// the shift (Shift.status SICK_CALL); the admin then decides separately whether
+/// to post a cover callout (`coverShiftId`, a new shift) or leave it uncovered.
+model SickCall {
+  id           String         @id @default(cuid())
+  shiftId      String         @unique
+  shift        Shift          @relation("SickCallShift", fields: [shiftId], references: [id], onDelete: Cascade)
+  workerId     String
+  worker       User           @relation("SickCallWorker", fields: [workerId], references: [id])
+  recordedById String
+  recordedBy   User           @relation("SickCallRecordedBy", fields: [recordedById], references: [id])
+  note         String?
+  status       SickCallStatus @default(PENDING)
+  coverShiftId String?        @unique
+  coverShift   Shift?         @relation("SickCallCover", fields: [coverShiftId], references: [id], onDelete: SetNull)
+  decidedById  String?
+  decidedBy    User?          @relation("SickCallDecidedBy", fields: [decidedById], references: [id])
+  decidedAt    DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([workerId])
+  @@index([status])
 }
