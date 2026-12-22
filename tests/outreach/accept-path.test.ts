@@ -12,6 +12,7 @@ const dbMock = vi.hoisted(() => ({
   $queryRaw: vi.fn(),
   shift: { findUnique: vi.fn() },
   shiftBid: { upsert: vi.fn() },
+  shiftActivity: { create: vi.fn() },
   outreachAttempt: { updateMany: vi.fn() },
   shiftDecline: { deleteMany: vi.fn() },
   user: { findUnique: vi.fn(), findMany: vi.fn() },

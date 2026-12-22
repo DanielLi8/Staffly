@@ -90,9 +90,11 @@ export default async function AdminDashboardPage() {
         <section aria-labelledby="sick-calls-heading">
           <div className="flex items-center justify-between mb-4">
             <h2 id="sick-calls-heading" className="section-title">
-              Sick calls to decide
+              Sick calls to decide ({pendingSickCalls.length})
             </h2>
-            <span className="text-sm text-neutral-500">{pendingSickCalls.length} waiting</span>
+            <Link href="/admin/call-history?type=sick" className="text-sm font-medium text-primary-700 hover:underline">
+              Sick call history
+            </Link>
           </div>
           <div className="card-base overflow-hidden border-amber-200">
             <ul className="divide-y divide-amber-100">

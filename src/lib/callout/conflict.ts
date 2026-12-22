@@ -20,6 +20,14 @@ function automatic(details: string | null): boolean {
   return details?.startsWith("Auto-escalated") ?? false;
 }
 
+/** Steps the callout takes by itself; their activity rows name the shift's poster as actor. */
+const ENGINE_ACTIONS = ["CALLOUT_TIER1_SENT", "CALLOUT_PAST_START"];
+
+/** Whether a `ShiftActivity` row records something nobody pressed a button for. */
+export function isAutomaticCalloutActivity(activity: { action: string; details: string | null }): boolean {
+  return ENGINE_ACTIONS.includes(activity.action) || automatic(activity.details);
+}
+
 export function campaignConflictMessage(state: CampaignConflictState): string {
   const { status, currentTier, lastChange } = state;
   const who = (action: string) =>

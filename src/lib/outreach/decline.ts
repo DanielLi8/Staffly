@@ -19,6 +19,7 @@ import { db } from "@/lib/db";
 import { guardedTransaction, Rollback } from "@/lib/db-guard";
 import { bidAcceptance, biddableShiftWhere } from "@/lib/shifts/bid-window";
 import type { BidSource } from "./accept";
+import { declineDetails, RESPONSE_ACTION } from "./response-log";
 
 export interface RecordDeclineInput {
   shiftId: string;
@@ -75,6 +76,14 @@ export async function recordDecline(input: RecordDeclineInput): Promise<RecordDe
       await tx.outreachAttempt.updateMany({
         where: { shiftId: shift.id, userId: input.workerId, channel },
         data: { response: "DECLINED", respondedAt: now },
+      });
+      await tx.shiftActivity.create({
+        data: {
+          shiftId: shift.id,
+          actorId: input.workerId,
+          action: RESPONSE_ACTION.DECLINED,
+          details: declineDetails(input.source, !!bid),
+        },
       });
       return tx.shiftDecline.upsert({
         where: { shiftId_userId: { shiftId: shift.id, userId: input.workerId } },
