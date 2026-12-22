@@ -9,7 +9,7 @@ import {
   type ScheduleContext,
   type ScheduleShift,
 } from "@/lib/schedule-rules";
-import { DAY, EVENING, NOW, candidate, everyOtherDay12h, shift } from "./fixtures";
+import { DAY, EVENING, NOW, candidate, sixtyNineHours, shift } from "./fixtures";
 
 function check(
   target: ReturnType<typeof candidate>,
@@ -74,8 +74,8 @@ describe("workloadCheck - the QA turnaround", () => {
 
 describe("workloadCheck - hours and blocks", () => {
   it("warns when the shift passes the 75 h pay-period line, capitalising the pay-type reason", () => {
-    // 6 x 11.5 paid h = 69 h already; an 8 h Day (7.5 paid) makes 76.5.
-    const result = check(candidate("2026-10-31", DAY), everyOtherDay12h(6));
+    // 69 paid h already; an 8 h Day (7.5 paid) makes 76.5.
+    const result = check(candidate("2026-10-31", DAY), sixtyNineHours());
     expect(result.warnings.map((w) => w.message)).toEqual(["Would reach 76.5 h of 75 h - pay period Oct 18-31"]);
     expect(result.payType).toMatchObject({ payType: "OVERTIME", overtimeHours: 1.5 });
   });

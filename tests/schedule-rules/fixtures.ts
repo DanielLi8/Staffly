@@ -45,3 +45,8 @@ export function everyOtherDay12h(count: number): ScheduleShift[] {
     shift(`long-${i}`, `2026-10-${String(18 + 2 * i).padStart(2, "0")}`, [7, 19])
   );
 }
+
+/** 69 paid hours in the Oct 18-31 pay period: six 12 h shifts (67.5) and a 1.5 h partial. */
+export function sixtyNineHours(): ScheduleShift[] {
+  return [...everyOtherDay12h(6), shift("partial", "2026-10-29", [7, 8.5])];
+}

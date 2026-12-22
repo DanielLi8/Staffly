@@ -29,8 +29,8 @@ import { LiveStatus } from "@/features/live/live-refresh";
 import { CascadeControls } from "./cascade-controls";
 
 const TIER_LABEL: Record<Tier, string> = {
-  1: "This unit, straight time",
-  2: "Other units, straight time",
+  1: "Available in this unit, straight time",
+  2: "Everyone else, straight time",
   3: "Overtime, all units",
 };
 

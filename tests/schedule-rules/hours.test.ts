@@ -24,9 +24,9 @@ describe("windowHours", () => {
 });
 
 describe("paidHours", () => {
-  it("takes the unpaid half hour off an 8 h shift, and off longer ones", () => {
+  it("pays an 8 h shift as 7.5 and a 12 h shift as 11.25", () => {
     expect(paidHours(shift("d", "2026-10-20", DAY))).toBe(7.5);
-    expect(paidHours(shift("d", "2026-10-20", [7, 19]))).toBe(11.5);
+    expect(paidHours(shift("d", "2026-10-20", [7, 19]))).toBe(11.25);
   });
 
   it("pays a short partial in full", () => {

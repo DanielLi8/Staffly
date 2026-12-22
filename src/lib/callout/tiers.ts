@@ -7,16 +7,18 @@
  * without a database.
  *
  * A shift is offered to everyone it would be straight time for before anyone
- * it would be overtime for (Wei, 2026-12-22):
- *   Tier 1 - department staff, straight time.
- *   Tier 2 - staff in other departments, straight time.
- *   Tier 3 - overtime, in any department.
+ * it would be overtime for, starting with the unit's own staff who entered
+ * availability for it (Wei, 2026-12-22):
+ *   Tier 1 - department staff with declared AVAILABLE time covering the whole
+ *            shift, straight time.
+ *   Tier 2 - everyone else at straight time: other departments, and department
+ *            staff who haven't declared that time available.
+ *   Tier 3 - overtime, in any department, whatever they declared.
  *
- * Each tier is ordered most-senior-first by {@link rankBySeniority}. Declared
- * AVAILABLE hours don't move anyone up: that would put a junior person ahead
- * of a senior one.
+ * Each tier is ordered most-senior-first by {@link rankBySeniority}.
  */
 import type { AvailabilityStatus } from "@prisma/client";
+import { availabilityCovers } from "@/lib/availability/conflicts";
 import { rankBySeniority } from "@/lib/seniority";
 import type { PayType } from "@/lib/schedule-rules/types";
 
@@ -28,8 +30,8 @@ export const MAX_TIER: Tier = 3;
 
 /** Who a tier offers the shift to, for activity lines and the fill dashboard. */
 export const TIER_SUMMARY: Record<Tier, string> = {
-  1: "this unit, straight time",
-  2: "other units, straight time",
+  1: "available in this unit, straight time",
+  2: "everyone else, straight time",
   3: "overtime, all units",
 };
 
@@ -87,7 +89,13 @@ export function tierFor(candidate: TierCandidate, shift: TierTargetingShift): Ti
   if (windows.some((w) => w.status === "UNAVAILABLE")) return null;
 
   if (candidate.payType === "OVERTIME") return 3;
-  return candidate.departmentIds.includes(shift.departmentId) ? 1 : 2;
+  if (!candidate.departmentIds.includes(shift.departmentId)) return 2;
+  return availabilityCovers(
+    windows.filter((w) => w.status === "AVAILABLE"),
+    shift
+  )
+    ? 1
+    : 2;
 }
 
 export type TierRoster<T extends TierCandidate = TierCandidate> = Record<Tier, T[]>;
