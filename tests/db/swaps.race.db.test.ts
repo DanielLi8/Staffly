@@ -4,7 +4,7 @@ vi.mock("@/lib/auth", async () => (await import("./race-helpers")).authModuleMoc
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 
 import { db } from "@/lib/db";
-import { approveShiftSwapRequest, denyShiftSwapRequest } from "@/app/actions/shift-swap-approvals";
+import { approveShiftSwapRequest, denyShiftSwapRequest, listDecidedShiftSwaps } from "@/app/actions/shift-swap-approvals";
 import {
   acceptShiftSwapRequest,
   createShiftSwapRequest,
@@ -60,7 +60,7 @@ describe("R8: one admin approves a giveaway while another denies it", () => {
 
       const [approve, deny] = await Promise.all([
         as(f.sarah, () => approveShiftSwapRequest(request.id)),
-        as(f.james, () => denyShiftSwapRequest(request.id)),
+        as(f.james, () => denyShiftSwapRequest(request.id, "Unit is short that day")),
       ]);
 
       expect(wins([approve, deny])).toBe(1);
@@ -79,6 +79,39 @@ describe("R8: one admin approves a giveaway while another denies it", () => {
         expect(approve).toEqual({ ok: false, error: `This request was just denied by ${f.james.name}.` });
       }
     }
+  });
+});
+
+describe("denying needs a reason", () => {
+  it("refuses a blank or overlong reason and leaves the request waiting", async () => {
+    const [a, b] = f.workers;
+    const { request } = await pendingGiveaway(a, b);
+    for (const reason of ["", "   ", "x".repeat(301), undefined as unknown as string]) {
+      expect((await as(f.sarah, () => denyShiftSwapRequest(request.id, reason))).ok).toBe(false);
+    }
+    expect((await db.shiftSwapRequest.findUniqueOrThrow({ where: { id: request.id } })).status).toBe("PENDING_APPROVAL");
+  });
+
+  it("saves the reason, tells both people, and lists it as decided", async () => {
+    const [a, b] = f.workers;
+    const { shift, request } = await pendingGiveaway(a, b);
+    const since = new Date();
+
+    expect(await as(f.sarah, () => denyShiftSwapRequest(request.id, "  Too few RNs that day  "))).toEqual({ ok: true });
+
+    const notes = await db.notification.findMany({
+      where: { type: "SWAP_DENIED", createdAt: { gte: since }, userId: { in: [a.id, b.id] } },
+    });
+    expect(notes.map((n) => n.userId).sort()).toEqual([a.id, b.id].sort());
+    for (const note of notes) expect(note.message).toMatch(/Reason: Too few RNs that day$/);
+    expect((await db.shift.findUniqueOrThrow({ where: { id: shift.id } })).assignedWorkerId).toBe(a.id);
+    const decided = await as(f.sarah, () => listDecidedShiftSwaps());
+    expect(decided.find((r) => r.id === request.id)).toMatchObject({
+      approved: false,
+      decidedByName: f.sarah.name,
+      denialReason: "Too few RNs that day",
+    });
+    await expect(as(a, () => listDecidedShiftSwaps())).rejects.toThrow("FORBIDDEN");
   });
 });
 
