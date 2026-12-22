@@ -6,8 +6,8 @@ import { monthDayKeys } from "./month";
 import { ROSTER_ROLES } from "@/lib/roles/access-role";
 
 /**
- * Everything the unit schedule entry page (`/admin/departments/[id]/schedule`)
- * renders for one month, as plain serializable data (instants are ISO
+ * Everything a unit schedule grid renders for a run of days (a pay period on
+ * `/admin/departments/[id]/schedule`, a month in the planner), as plain serializable data (instants are ISO
  * strings) for the client grid. The page checks who may open it: an ADMIN, or a
  * MANAGER of the unit.
  */
@@ -49,7 +49,8 @@ export interface UnitScheduleAvailabilityDTO {
   status: AvailabilityStatus;
 }
 
-export interface UnitScheduleView {
+/** One unit over any run of consecutive hospital days. */
+export interface UnitScheduleDays {
   department: {
     id: string;
     name: string;
@@ -58,7 +59,6 @@ export interface UnitScheduleView {
     unitLabel: string | null;
     shiftPattern: ShiftPattern;
   };
-  month: string;
   dayKeys: string[];
   today: string;
   templates: UnitScheduleTemplate[];
@@ -76,8 +76,13 @@ export interface UnitScheduleView {
   }[];
   members: UnitScheduleMember[];
   shifts: UnitScheduleShiftDTO[];
-  /** What the people on the grid declared for the month (any department). */
+  /** What the people on the grid declared for these days (any department). */
   availability: UnitScheduleAvailabilityDTO[];
+}
+
+/** One whole month of a unit. */
+export interface UnitScheduleView extends UnitScheduleDays {
+  month: string;
 }
 
 /**
@@ -99,6 +104,16 @@ export async function loadUnitSchedule(
   month: string,
   now = new Date()
 ): Promise<UnitScheduleView | null> {
+  const days = await loadUnitDays(departmentId, monthDayKeys(month), now);
+  return days && { ...days, month };
+}
+
+/** `dayKeys` are consecutive hospital days, first to last. */
+export async function loadUnitDays(
+  departmentId: string,
+  dayKeys: string[],
+  now = new Date()
+): Promise<UnitScheduleDays | null> {
   const department = await db.department.findUnique({
     where: { id: departmentId },
     select: {
@@ -113,7 +128,6 @@ export async function loadUnitSchedule(
   if (!department) return null;
   await ensureTemplates(departmentId);
 
-  const dayKeys = monthDayKeys(month);
   const from = hospitalInstant(dayKeys[0]);
   const to = hospitalInstant(addDaysToKey(dayKeys[dayKeys.length - 1], 1));
 
@@ -203,7 +217,7 @@ export async function loadUnitSchedule(
   }
 
   // Overlap, not start date: a window from the evening before still covers the
-  // 1st, and the last day's night shift runs into the next month.
+  // first day, and the last day's night shift runs past the end.
   const availability = await db.availability.findMany({
     where: {
       userId: { in: members.map((m) => m.userId) },
@@ -216,7 +230,6 @@ export async function loadUnitSchedule(
 
   return {
     department,
-    month,
     dayKeys,
     today: hospitalDate(now),
     templates,

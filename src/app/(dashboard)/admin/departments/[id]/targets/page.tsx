@@ -27,7 +27,7 @@ export default async function DepartmentTargetsPage({ params }: { params: { id: 
     .join(", ");
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="space-y-6">
       <div className="space-y-3">
         <Link
           href="/admin/staffing-targets"

@@ -18,20 +18,32 @@ import { templateWindow } from "@/lib/schedule-planner/fill";
 import { draftNeedRows } from "@/lib/schedule-planner/needs";
 import { planPeriodLabel } from "@/lib/schedule-planner/period";
 import { rotationShifts } from "@/lib/schedule-planner/rotation";
+import { inPlan } from "@/lib/schedule-planner/span";
+import { paidHours } from "@/lib/schedule-rules/hours";
 import type { DraftShift } from "@/lib/schedule-planner/store";
 import { formatDayKey } from "@/lib/staffing/audit";
 import { activeTemplates, formatTemplateRange, templateDisplayName } from "@/lib/staffing/templates";
 import { CONFLICT_LABELS_ADMIN, shiftAvailabilityConflict } from "@/lib/availability/conflicts";
 import { availabilityByMemberDay, type DayAvailability } from "@/lib/unit-schedule/availability";
-import { buildUnitRows, shiftCode, shiftsByMemberDay, type UnitShift } from "@/lib/unit-schedule/grid";
-import { monthLabel } from "@/lib/unit-schedule/month";
+import { buildUnitRows, shiftsByMemberDay, type UnitShift } from "@/lib/unit-schedule/grid";
+import { startsNewWeek } from "@/lib/unit-schedule/period";
 import type { UnitScheduleMember, UnitScheduleTemplate } from "@/lib/unit-schedule/load";
 import { DialogShell } from "@/features/unit-schedule/dialog-shell";
 import { AvailabilityTint, BrushChip, CountLegend, GridLegend } from "@/features/unit-schedule/grid-parts";
-import { UnitMonthTable } from "@/features/unit-schedule/month-table";
+import { UnitMonthTable, WEEK_LINE } from "@/features/unit-schedule/month-table";
 import { NeedEditor, type NeedEditTarget } from "@/features/unit-schedule/need-editor";
 import { ReasonDialog, type ReasonPrompt } from "@/features/unit-schedule/reason-dialog";
-import { CHIP, CHIP_TONE, DraftMonths, plural, ShiftLegend, ShortSummary } from "./draft-parts";
+import {
+  DraftNav,
+  liveShiftText,
+  plural,
+  ShiftChip,
+  ShiftLegend,
+  ShortSummary,
+  templateText,
+  type ChipTone,
+  type ShiftText,
+} from "./draft-parts";
 import type { PlannerNotice } from "./schedule-planner";
 
 const REMOVE = "REMOVE";
@@ -41,7 +53,7 @@ const WHO = { ALL: "Everyone", ROTATION: "On a rotation", NONE: "No rotation" } 
 type Who = keyof typeof WHO;
 
 /**
- * A draft schedule, one month at a time. Rotations are already drawn in; pick
+ * A draft schedule, one pay period at a time (or a month, as an overview). Rotations are already drawn in; pick
  * a shift and tap days to add the rest, watching the running counts below.
  * Shifts already on the live schedule show too (grey) and count, but are
  * changed on the unit schedule, not here.
@@ -99,11 +111,22 @@ export function DraftGrid({
     [unit.shifts]
   );
   const liveByMemberDay = useMemo(() => shiftsByMemberDay(live), [live]);
-  const monthDraftCount = useMemo(() => {
-    const out = new Map<string, number>();
-    for (const d of draft) if (d.date.startsWith(unit.month)) out.set(d.userId, (out.get(d.userId) ?? 0) + 1);
+  const wide = !plan.span.month;
+  const shownDays = useMemo(() => new Set(unit.dayKeys), [unit.dayKeys]);
+  /** Each person's shifts and paid hours on this unit over the days on screen, draft and live together. */
+  const totals = useMemo(() => {
+    const out = new Map<string, { shifts: number; hours: number }>();
+    const add = (userId: string, window: { startsAt: Date; endsAt: Date }) => {
+      const t = out.get(userId) ?? { shifts: 0, hours: 0 };
+      out.set(userId, { shifts: t.shifts + 1, hours: t.hours + paidHours(window) });
+    };
+    for (const d of draft) {
+      const t = templateById.get(d.templateId);
+      if (t && shownDays.has(d.date)) add(d.userId, templateWindow(d.date, t));
+    }
+    for (const s of live) if (s.assignedWorkerId && s.status === "ASSIGNED") add(s.assignedWorkerId, s);
     return out;
-  }, [draft, unit.month]);
+  }, [draft, live, templateById, shownDays]);
 
   const needRows = useMemo(() => draftNeedRows(unit, draft), [unit, draft]);
 
@@ -120,13 +143,13 @@ export function DraftGrid({
     const out = new Map<string, string>();
     for (const d of draft) {
       const t = templateById.get(d.templateId);
-      if (!t || !d.date.startsWith(unit.month)) continue;
+      if (!t || !shownDays.has(d.date)) continue;
       const conflict = shiftAvailabilityConflict(templateWindow(d.date, t), declared.filter((a) => a.userId === d.userId));
       if (conflict) out.set(`${d.userId}|${d.date}`, CONFLICT_LABELS_ADMIN[conflict]);
     }
     for (const d of notice?.days ?? []) out.set(`${d.userId}|${d.date}`, d.message);
     return out;
-  }, [draft, declared, notice, templateById, unit.month]);
+  }, [draft, declared, notice, templateById, shownDays]);
 
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const [reasonPrompt, setReasonPrompt] = useState<ReasonPrompt | null>(null);
@@ -230,11 +253,7 @@ export function DraftGrid({
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <DraftMonths
-          months={plan.months}
-          current={unit.month}
-          hrefBase={`/admin/departments/${departmentId}/planner?`}
-        />
+        <DraftNav months={plan.months} span={plan.span} hrefBase={`/admin/departments/${departmentId}/planner?`} />
         <p className="text-sm text-neutral-600">Draft, {plural(draft.length, "shift")}. Nurses and aides can&apos;t see it yet.</p>
         <div className="ml-auto flex gap-2">
           <Button variant="outline" onClick={() => setConfirm("DISCARD")}>
@@ -290,12 +309,14 @@ export function DraftGrid({
             ? `Tap a day to put someone on ${templateDisplayName(brushTemplate)} ${formatTemplateRange(brushTemplate)}.`
             : "Tap a draft shift to take it off."}{" "}
           Tap a name to change their rotation.
+          {unit.dayKeys.some((d) => !inPlan(plan, d)) && " Grey days are outside this draft."}
         </p>
-        <ShortSummary month={unit.month} today={unit.today} needRows={needRows} />
+        <ShortSummary plan={plan} today={unit.today} needRows={needRows} />
       </div>
 
       <UnitMonthTable
-        label={`${unit.department.name} draft for ${monthLabel(unit.month)}`}
+        label={`${unit.department.name} draft for ${plan.span.label}`}
+        wide={wide}
         dayKeys={unit.dayKeys}
         today={unit.today}
         rows={rows}
@@ -306,7 +327,7 @@ export function DraftGrid({
           <RowName
             member={member}
             weeks={rotationByUser.get(member.userId)?.weeks ?? null}
-            shifts={monthDraftCount.get(member.userId) ?? 0}
+            total={totals.get(member.userId) ?? { shifts: 0, hours: 0 }}
             onEdit={() => onEditRotation(member.userId)}
           />
         )}
@@ -319,12 +340,15 @@ export function DraftGrid({
               key={date}
               name={member.name}
               date={date}
+              wide={wide}
+              weekStart={wide && startsNewWeek(unit.dayKeys, date)}
+              outside={!inPlan(plan, date)}
               past={date < unit.today}
               today={date === unit.today}
-              draftCode={shift && (templateById.get(shift.templateId)?.code ?? "?")}
+              draftText={shift && templateText(templateById.get(shift.templateId))}
               fromRotation={shift?.fromRotation ?? false}
-              liveCodes={(liveByMemberDay.get(member.userId)?.get(date) ?? []).map((s) => shiftCode(s, unit.templates).code)}
-              usualCode={usualId ? (templateById.get(usualId)?.code ?? null) : null}
+              live={(liveByMemberDay.get(member.userId)?.get(date) ?? []).map((s) => liveShiftText(s, unit.templates))}
+              usual={usualId ? templateText(templateById.get(usualId)) : null}
               availability={availability.get(member.userId)?.get(date) ?? null}
               problem={problems.get(key) ?? null}
               brushCode={brushTemplate?.code ?? null}
@@ -393,12 +417,12 @@ export function DraftGrid({
 function RowName({
   member,
   weeks,
-  shifts,
+  total,
   onEdit,
 }: {
   member: UnitScheduleMember;
   weeks: number | null;
-  shifts: number;
+  total: { shifts: number; hours: number };
   onEdit: () => void;
 }) {
   return (
@@ -418,7 +442,7 @@ function RowName({
       <span className="flex items-center gap-1 text-2xs text-neutral-600">
         {weeks && <Repeat className="h-3 w-3 shrink-0 text-primary-700" aria-hidden />}
         <span className="truncate">
-          {[weeks && `${weeks} wk`, plural(shifts, "shift"), member.isTeamLead && "Lead", !member.onRoster && "float"]
+          {[plural(total.shifts, "shift"), total.shifts > 0 && `${Number(total.hours.toFixed(2))} h`, member.isTeamLead && "Lead", !member.onRoster && "float"]
             .filter(Boolean)
             .join(", ")}
         </span>
@@ -430,12 +454,15 @@ function RowName({
 function DraftCell({
   name,
   date,
+  wide,
+  weekStart,
+  outside,
   past,
   today,
-  draftCode,
+  draftText,
   fromRotation,
-  liveCodes,
-  usualCode,
+  live,
+  usual,
   availability,
   problem,
   brushCode,
@@ -444,12 +471,18 @@ function DraftCell({
 }: {
   name: string;
   date: string;
+  /** Two-week layout: shifts show their name and hours. */
+  wide: boolean;
+  /** Draw the line between the two weeks on its left. */
+  weekStart: boolean;
+  /** A day of this pay period that the draft doesn't cover. */
+  outside: boolean;
   past: boolean;
   today: boolean;
-  draftCode: string | null;
+  draftText: ShiftText | null;
   fromRotation: boolean;
-  liveCodes: string[];
-  usualCode: string | null;
+  live: ShiftText[];
+  usual: ShiftText | null;
   availability: DayAvailability | null;
   /** Outside their availability, or why the last fill or publish refused it. */
   problem: string | null;
@@ -458,24 +491,29 @@ function DraftCell({
   pending: boolean;
   onActivate: () => void;
 }) {
-  const isLive = liveCodes.length > 0;
+  const isLive = live.length > 0;
   // A draft shift can always be taken off, even on a day that has gone by.
-  const actionable = brushCode ? !past && !isLive : !!draftCode;
-  const chips = [
-    ...liveCodes.map((code) => ({ code, tone: "LIVE" as const })),
-    ...(draftCode ? [{ code: draftCode, tone: fromRotation ? ("ROTATION" as const) : ("ADDED" as const) }] : []),
-  ];
-  const showUsual = chips.length === 0 && !!usualCode && !past;
+  const actionable = brushCode ? !past && !outside && !isLive : !!draftText;
+  const chips: { text: ShiftText; tone: ChipTone }[] = live.map((text) => ({ text, tone: "LIVE" }));
+  if (draftText) chips.push({ text: draftText, tone: fromRotation ? "ROTATION" : "ADDED" });
+  const showUsual = chips.length === 0 && !!usual && !past && !outside;
   const what = [
-    ...liveCodes.map((c) => `${c} already on the live schedule`),
-    draftCode && `${draftCode}${fromRotation ? " from rotation" : ""}`,
-    showUsual && `usually ${usualCode}, not in this draft`,
+    ...live.map((s) => `${s.code} already on the live schedule`),
+    draftText && `${draftText.code}${fromRotation ? " from rotation" : ""}`,
+    showUsual && `usually ${usual.code}, not in this draft`,
   ].filter(Boolean);
-  const notes = [availability?.label, problem].filter(Boolean).join(", ");
+  const notes = [outside && "not in this draft", availability?.label, problem].filter(Boolean).join(", ");
   const action = !actionable ? "" : brushCode ? `tap to place ${brushCode}` : "tap to remove";
 
   return (
-    <td className={cn("border-b border-r border-neutral-100 p-0.5", today && "bg-primary-50/70", past && "bg-neutral-50")}>
+    <td
+      className={cn(
+        "border-b border-r border-neutral-100 p-0.5",
+        today && "bg-primary-50/70",
+        (past || outside) && "bg-neutral-100",
+        weekStart && WEEK_LINE
+      )}
+    >
       <button
         type="button"
         disabled={!actionable || pending}
@@ -484,7 +522,10 @@ function DraftCell({
           action ? `, ${action}` : ""
         }`}
         title={notes || undefined}
-        className="group relative flex h-10 w-full flex-col items-center justify-center gap-0.5 overflow-hidden rounded-md transition-colors hover:bg-primary-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:cursor-default disabled:hover:bg-transparent"
+        className={cn(
+          "group relative flex w-full flex-col items-center justify-center gap-0.5 overflow-hidden rounded-md transition-colors hover:bg-primary-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:cursor-default disabled:hover:bg-transparent",
+          wide ? "min-h-[3rem] px-1 py-1" : "h-10"
+        )}
       >
         {availability && <AvailabilityTint marks={availability.marks} />}
         {problem && <span className="absolute inset-0 rounded-md ring-2 ring-inset ring-amber-400" aria-hidden />}
@@ -492,15 +533,16 @@ function DraftCell({
           <Loader2 className="relative h-4 w-4 animate-spin text-primary-700 motion-reduce:animate-none" aria-hidden />
         ) : chips.length > 0 ? (
           chips.map((c, i) => (
-            <span
+            <ShiftChip
               key={i}
-              className={cn(CHIP, CHIP_TONE[c.tone], !brushCode && c.tone !== "LIVE" && "group-hover:bg-accent-700 group-hover:text-white")}
-            >
-              {c.code}
-            </span>
+              text={c.text}
+              tone={c.tone}
+              wide={wide}
+              className={!brushCode && c.tone !== "LIVE" ? "group-hover:bg-accent-700 group-hover:text-white" : undefined}
+            />
           ))
-        ) : showUsual ? (
-          <span className={cn(CHIP, CHIP_TONE.USUAL)}>{usualCode}</span>
+        ) : usual && showUsual ? (
+          <ShiftChip text={usual} tone="USUAL" wide={wide} />
         ) : (
           actionable && (
             <span

@@ -14,12 +14,12 @@ export const metadata = { title: "Draft Schedule – Staffly" };
 const PATH = "/worker/location/draft";
 
 /**
- * `/worker/location/draft?dept=&month=yyyy-MM` - a unit clerk's read-only look
- * at their unit's draft schedule. Nurses can
- * reach the URL too, so the role check here is what keeps a draft private from
- * them until it is published.
+ * `/worker/location/draft?dept=&period=yyyy-MM-dd` (or `&month=yyyy-MM`) - a
+ * unit clerk's read-only look at their unit's draft schedule. Nurses can reach
+ * the URL too, so the role check here is what keeps a draft private from them
+ * until it is published.
  */
-export default async function DraftSchedulePage({ searchParams }: { searchParams: { dept?: string; month?: string } }) {
+export default async function DraftSchedulePage({ searchParams }: { searchParams: { dept?: string; period?: string; month?: string } }) {
   const session = await getSession();
   if (!session) redirect("/login");
   if (session.user.role !== "UNIT_CLERK") redirect("/");
@@ -31,7 +31,7 @@ export default async function DraftSchedulePage({ searchParams }: { searchParams
   });
   const selected = departments.find((d) => d.id === searchParams.dept) ?? departments[0];
   if (!selected) redirect("/worker/location");
-  const preview = await loadDraftPreview(selected.id, searchParams.month);
+  const preview = await loadDraftPreview(selected.id, searchParams);
 
   return (
     <div className="space-y-5">

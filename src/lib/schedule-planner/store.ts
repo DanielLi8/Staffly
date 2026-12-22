@@ -18,7 +18,7 @@ import { lockSchedules } from "@/lib/shifts/workload";
 import { lockActiveAccount } from "@/lib/staff/active-account";
 import { formatDayKey } from "@/lib/staffing/audit";
 import { formatTemplateRange, templateDisplayName } from "@/lib/staffing/templates";
-import { addDaysToKey, hospitalDate, hospitalInstant } from "@/lib/timezone";
+import { addDaysToKey, dayKeysBetween, hospitalDate, hospitalInstant } from "@/lib/timezone";
 import { MAX_REASON_LENGTH } from "@/lib/unit-schedule/place";
 import {
   blockMessages,
@@ -31,13 +31,15 @@ import {
   type SkippedDay,
 } from "./fill";
 import { planDayKeys, planPeriod, planPeriodLabel, validatePlanPeriod, type PlanPeriod } from "./period";
-import { validateRotation, type RotationPattern } from "./rotation";
+import { rotationShifts, validateFillRange, validateRotation, type RotationPattern } from "./rotation";
 import { ROSTER_ROLES, isRosterRole } from "@/lib/roles/access-role";
 
 type Tx = Prisma.TransactionClient;
 
 /** `ShiftActivity.action` for a shift created by publishing a schedule. */
 export const SCHEDULE_PUBLISHED_ACTION = "SCHEDULE_PUBLISHED";
+/** `ShiftActivity.action` for a live shift filled in from a person's rotation. */
+export const ROTATION_FILLED_ACTION = "ROTATION_FILLED";
 
 /** A whole unit's draft is checked in one go; the 5 s default is too tight for a big unit. */
 const BULK = { timeout: 30_000, maxWait: 10_000 };
@@ -455,6 +457,45 @@ export async function discardPlan(actorId: string, input: { departmentId: string
   return outcome.ok ? outcome.value : outcome.result;
 }
 
+/** Create ASSIGNED shifts, each with its activity row. The caller has locked and checked the people. */
+async function createLiveShifts(
+  tx: Tx,
+  unit: Unit,
+  actorId: string,
+  people: Map<string, LoadedPerson>,
+  rows: readonly { userId: string; date: string; templateId: string; reason?: string | null }[],
+  activity: { action: string; details: (name: string) => string }
+): Promise<number> {
+  const shifts = await tx.shift.createManyAndReturn({
+    data: rows.map((r) => {
+      const roleNeeded = people.get(r.userId)!.position!.trim();
+      return {
+        title: `${unit.name} (${unit.code}) - ${roleNeeded}`,
+        unit: unit.unitLabel ?? unit.code,
+        departmentId: unit.id,
+        roleNeeded,
+        location: unit.location ?? unit.hospital?.name ?? unit.name,
+        ...templateWindow(r.date, unit.templates.get(r.templateId)!),
+        status: "ASSIGNED" as const,
+        assignedWorkerId: r.userId,
+        createdById: actorId,
+        hospitalId: unit.hospitalId,
+        notes: r.reason ? `Scheduled with a reason: ${r.reason}` : null,
+      };
+    }),
+    select: { id: true, assignedWorkerId: true },
+  });
+  await tx.shiftActivity.createMany({
+    data: shifts.map((s) => ({
+      shiftId: s.id,
+      actorId,
+      action: activity.action,
+      details: activity.details(people.get(s.assignedWorkerId!)!.name),
+    })),
+  });
+  return shifts.length;
+}
+
 /**
  * Turn the draft into the live schedule: one ASSIGNED shift per draft shift,
  * all or nothing. Each is re-checked against the live schedule first, since
@@ -497,32 +538,9 @@ export async function publishPlan(
     if (won.count !== 1) throw new Rollback<PublishResult>({ ok: false, message: GONE, conflicts: [] });
 
     const period = planPeriodLabel(plan);
-    const shifts = await tx.shift.createManyAndReturn({
-      data: drafts.map((d) => {
-        const roleNeeded = people.get(d.userId)!.position!.trim();
-        return {
-          title: `${unit.name} (${unit.code}) - ${roleNeeded}`,
-          unit: unit.unitLabel ?? unit.code,
-          departmentId: unit.id,
-          roleNeeded,
-          location: unit.location ?? unit.hospital?.name ?? unit.name,
-          ...templateWindow(d.date, unit.templates.get(d.templateId)!),
-          status: "ASSIGNED" as const,
-          assignedWorkerId: d.userId,
-          createdById: actorId,
-          hospitalId: unit.hospitalId,
-          notes: d.reason ? `Scheduled with a reason: ${d.reason}` : null,
-        };
-      }),
-      select: { id: true, assignedWorkerId: true },
-    });
-    await tx.shiftActivity.createMany({
-      data: shifts.map((s) => ({
-        shiftId: s.id,
-        actorId,
-        action: SCHEDULE_PUBLISHED_ACTION,
-        details: `Scheduled ${people.get(s.assignedWorkerId!)!.name} in the ${unit.name} schedule for ${period}.`,
-      })),
+    const shifts = await createLiveShifts(tx, unit, actorId, people, drafts, {
+      action: SCHEDULE_PUBLISHED_ACTION,
+      details: (name) => `Scheduled ${name} in the ${unit.name} schedule for ${period}.`,
     });
     await tx.auditLog.create({
       data: {
@@ -531,12 +549,12 @@ export async function publishPlan(
         action: "SCHEDULE_PUBLISHED",
         targetType: "Department",
         targetId: unit.id,
-        metadata: { planId: plan.id, firstMonth: plan.firstMonth, lastMonth: plan.lastMonth, shifts: shifts.length },
+        metadata: { planId: plan.id, firstMonth: plan.firstMonth, lastMonth: plan.lastMonth, shifts },
       },
     });
     return {
       ok: true,
-      message: `Published ${plural(shifts.length, "shift")} for ${period}.`,
+      message: `Published ${plural(shifts, "shift")} for ${period}.`,
       period: `${unit.name} schedule for ${period}`,
       notify: userIds.map((userId) => ({ userId, count: drafts.filter((d) => d.userId === userId).length })),
     };
@@ -566,4 +584,119 @@ function findConflicts(
       )[0];
     return message ? [{ userId: d.userId, name: person.name, date: d.date, code: template.code, message }] : [];
   });
+}
+
+/** Days in the range this person was scheduled here but called in sick or gave the shift away. */
+async function givenUpDays(tx: Tx, departmentId: string, userId: string, from: string, to: string): Promise<Set<string>> {
+  const shift = {
+    departmentId,
+    startsAt: { gte: hospitalInstant(from), lt: hospitalInstant(addDaysToKey(to, 1)) },
+  };
+  const startsAt = { select: { startsAt: true } } as const;
+  const [sick, gave, traded] = await Promise.all([
+    tx.sickCall.findMany({ where: { workerId: userId, shift }, select: { shift: startsAt } }),
+    tx.shiftSwapRequest.findMany({
+      where: { requesterId: userId, status: "APPROVED", giveShift: shift },
+      select: { giveShift: startsAt },
+    }),
+    tx.shiftSwapRequest.findMany({
+      where: { targetUserId: userId, status: "APPROVED", receiveShift: shift },
+      select: { receiveShift: startsAt },
+    }),
+  ]);
+  return new Set(
+    [...sick.map((s) => s.shift), ...gave.map((s) => s.giveShift), ...traded.map((s) => s.receiveShift)].flatMap((s) =>
+      s ? [hospitalDate(s.startsAt)] : []
+    )
+  );
+}
+
+export interface FillLiveInput {
+  departmentId: string;
+  userId: string;
+  /** Day keys, both included. */
+  from: string;
+  to: string;
+}
+
+/**
+ * Put a person on the LIVE schedule from their saved rotation, over a range of
+ * days. Shifts they already have stay, and days they called in sick for or
+ * gave away aren't handed back to them. A day the rules block is left out and
+ * reported. Nobody is notified, the same as adding one shift on the unit
+ * schedule. Months in the unit's open draft are refused: publishing it would
+ * clash with every shift filled here.
+ */
+export async function fillLiveFromRotation(actorId: string, input: FillLiveInput, now = new Date()): Promise<FillResult> {
+  const invalid = validateFillRange(input.from, input.to, hospitalDate(now));
+  if (invalid) return { ok: false, message: invalid };
+  const outcome = await guardedTransaction<FillResult, FillResult>(async (tx) => {
+    await lockDepartment(tx, input.departmentId);
+    const unit = await loadUnit(tx, input.departmentId);
+    if (!unit) return { ok: false, message: "That unit no longer exists." };
+    const open = await tx.schedulePlan.findFirst({ where: { departmentId: unit.id, status: "DRAFT" } });
+    if (open && input.from.slice(0, 7) <= open.lastMonth && input.to.slice(0, 7) >= open.firstMonth) {
+      return {
+        ok: false,
+        message: `${planPeriodLabel(open)} is being built as a draft in the schedule planner. Pick dates outside it, or add the rotation there.`,
+      };
+    }
+    await lockSchedules(tx, [input.userId]);
+    await lockActiveAccount(tx, input.userId);
+    const people = await loadPeople(tx, unit, [input.userId], input.from, input.to, { otherDrafts: false });
+    const person = people.get(input.userId);
+    if (!person) return { ok: false, message: "That person no longer exists." };
+    if (person.notSchedulable) return { ok: false, message: `${person.name} can't be scheduled: ${person.notSchedulable}.` };
+    const rotation = await tx.staffRotation.findUnique({
+      where: { departmentId_userId: { departmentId: unit.id, userId: input.userId } },
+      include: { days: true },
+    });
+    if (!rotation) return { ok: false, message: `${person.name} doesn't have a rotation on this unit yet.` };
+
+    const givenUp = await givenUpDays(tx, unit.id, input.userId, input.from, input.to);
+    const dayKeys = dayKeysBetween(input.from, input.to);
+    const { placed, skipped } = fillFromRotation({
+      rotation,
+      dayKeys: dayKeys.filter((d) => !givenUp.has(d)),
+      templates: unit.templates,
+      person,
+      kept: [],
+      unit,
+      now,
+      policy: schedulePolicyFor(unit.hospital),
+    });
+    const heldHere = new Set(person.shifts.filter((s) => s.departmentId === unit.id).map((s) => hospitalDate(s.startsAt)));
+    const left: PersonDay[] = [
+      ...skipped,
+      ...Array.from(rotationShifts(rotation, dayKeys))
+        .filter(([date]) => givenUp.has(date) && !heldHere.has(date))
+        .map(([date, templateId]) => ({
+          date,
+          code: unit.templates.get(templateId)?.code ?? "",
+          message: "Called in sick or gave this shift away",
+        })),
+    ]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map((s) => ({ ...s, userId: input.userId, name: person.name }));
+    await createLiveShifts(
+      tx,
+      unit,
+      actorId,
+      people,
+      placed.map((p) => ({ ...p, userId: input.userId })),
+      {
+        action: ROTATION_FILLED_ACTION,
+        details: (name) =>
+          `Scheduled ${name} on the ${unit.name} unit schedule from their rotation, ${formatDayKey(input.from)} to ${formatDayKey(input.to)}.`,
+      }
+    );
+    return {
+      ok: true,
+      message: placed.length
+        ? `Added ${plural(placed.length, "shift")} for ${person.name}.`
+        : `No shifts were added for ${person.name}.`,
+      skipped: left,
+    };
+  }, BULK);
+  return outcome.ok ? outcome.value : outcome.result;
 }

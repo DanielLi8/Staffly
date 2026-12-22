@@ -2,8 +2,8 @@
 
 /**
  * Staffing targets page actions (`/admin/departments/[id]/targets`). The
- * targets page is the ONLY place projected numbers are edited (captain
- * decision projected-edit-scope); every other surface shows them read-only.
+ * targets page is the ONLY place the weekly numbers are edited (captain
+ * decision projected-edit-scope).
  *
  * ADMIN only via `requireActor("ADMIN")`, which throws for auth like every
  * other action. Bad input and routine races come back as a typed
@@ -14,15 +14,14 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireActor } from "@/lib/auth";
 import {
-  applySundayNumbers as applySundayNumbersInStore,
-  removeTargetOverride as removeTargetOverrideInStore,
+  resetDateTargets as resetDateTargetsInStore,
   saveWeeklyTargets as saveWeeklyTargetsInStore,
+  setDateTargets as setDateTargetsInStore,
   setShiftPattern as setShiftPatternInStore,
-  setTargetOverride as setTargetOverrideInStore,
   updateShiftTemplate as updateShiftTemplateInStore,
   type StaffingResult,
 } from "@/lib/staffing/store";
-import { DAYS_OF_WEEK, MAX_OVERRIDE_REASON_LENGTH, MAX_TARGET_COUNT, isDayKey } from "@/lib/staffing/targets";
+import { DAYS_OF_WEEK, MAX_OVERRIDE_DATES, MAX_OVERRIDE_REASON_LENGTH, MAX_TARGET_COUNT, isDayKey } from "@/lib/staffing/targets";
 import { STAFFING_ROLES } from "@/lib/staffing/roles";
 import { SHIFT_PATTERNS, TEMPLATE_TIMES_MESSAGE, validateTemplateTimes } from "@/lib/staffing/templates";
 
@@ -60,18 +59,24 @@ const saveWeeklySchema = z.object({
     .min(1, "Nothing to save."),
 });
 
-const setOverrideSchema = z.object({
-  templateId: id,
-  date: dayKey,
-  role,
-  count,
+const dates = z
+  .array(dayKey)
+  .min(1, "Pick at least one date.")
+  .max(MAX_OVERRIDE_DATES, `Change up to ${MAX_OVERRIDE_DATES} dates at a time.`);
+const seenOverrides = z.array(z.object({ templateId: id, date: dayKey, role, count }));
+
+const setDatesSchema = z.object({
+  departmentId: id,
+  dates,
+  cells: z
+    .array(z.object({ templateId: id, role, count }))
+    .min(1, "Nothing to save.")
+    .refine((cells) => new Set(cells.map((c) => `${c.templateId}|${c.role}`)).size === cells.length, "Bad change."),
   reason,
-  expected: count.nullable(),
+  expected: seenOverrides,
 });
 
-const removeOverrideSchema = z.object({ overrideId: id });
-
-const sundayNumbersSchema = z.object({ departmentId: id, date: dayKey, reason });
+const resetDatesSchema = z.object({ departmentId: id, dates, expected: seenOverrides });
 
 const templateTimes = z.object({
   startMinute: z.number().int(),
@@ -103,27 +108,20 @@ export async function saveWeeklyTargets(raw: unknown): Promise<StaffingResult> {
   return settle(await saveWeeklyTargetsInStore(actor.id, parsed.data));
 }
 
-/** Set one date's number for a shift x role (back to the usual number removes the override). */
-export async function setTargetOverride(raw: unknown): Promise<StaffingResult> {
+/** Set shift x role numbers on every picked date (back to the usual number removes the override). */
+export async function setDateTargets(raw: unknown): Promise<StaffingResult> {
   const actor = await requireActor("ADMIN");
-  const parsed = setOverrideSchema.safeParse(raw);
+  const parsed = setDatesSchema.safeParse(raw);
   if (!parsed.success) return invalid(parsed.error);
-  return settle(await setTargetOverrideInStore(actor.id, parsed.data));
+  return settle(await setDateTargetsInStore(actor.id, parsed.data));
 }
 
-export async function removeTargetOverride(raw: unknown): Promise<StaffingResult> {
+/** Put every number on the picked dates back to the usual week. */
+export async function resetDateTargets(raw: unknown): Promise<StaffingResult> {
   const actor = await requireActor("ADMIN");
-  const parsed = removeOverrideSchema.safeParse(raw);
+  const parsed = resetDatesSchema.safeParse(raw);
   if (!parsed.success) return invalid(parsed.error);
-  return settle(await removeTargetOverrideInStore(actor.id, parsed.data));
-}
-
-/** Holiday shortcut: every shift and role on the date uses the Sunday numbers. */
-export async function applySundayNumbers(raw: unknown): Promise<StaffingResult> {
-  const actor = await requireActor("ADMIN");
-  const parsed = sundayNumbersSchema.safeParse(raw);
-  if (!parsed.success) return invalid(parsed.error);
-  return settle(await applySundayNumbersInStore(actor.id, parsed.data));
+  return settle(await resetDateTargetsInStore(actor.id, parsed.data));
 }
 
 export async function updateShiftTemplate(raw: unknown): Promise<StaffingResult> {

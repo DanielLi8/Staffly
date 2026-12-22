@@ -8,7 +8,7 @@ import {
   templateDurationMinutes,
   validateTemplateTimes,
 } from "@/lib/staffing/templates";
-import { describeDays, describeStaffingAudit } from "@/lib/staffing/audit";
+import { describeDates, describeDays, describeStaffingAudit } from "@/lib/staffing/audit";
 
 describe("template presets (captain decision shift-hours-default)", () => {
   it("default to 8 h Day 07-15 / Evening 15-23 / Night 23-07", () => {
@@ -98,5 +98,25 @@ describe("change history lines", () => {
     expect(
       describeStaffingAudit({ action: "SHIFT_PATTERN_CHANGED", metadata: { before: "EIGHT_HOUR", after: "TWELVE_HOUR" } })
     ).toBe("Switched from 8-hour shifts to 12-hour shifts");
+  });
+
+  it("names several dates as runs of days", () => {
+    expect(describeDates(["2026-12-25"])).toBe("Fri, Dec 25");
+    expect(describeDates(["2026-12-24", "2026-12-25", "2026-12-28", "2026-12-31", "2027-01-01"])).toBe(
+      "Dec 24-25, Dec 28, Dec 31-Jan 1"
+    );
+  });
+
+  it("writes one line for a change across several dates", () => {
+    const dates = ["2026-12-24", "2026-12-25"];
+    expect(
+      describeStaffingAudit({
+        action: "STAFFING_DATES_SET",
+        metadata: { ...day, role: "RN", dates, before: [5, 4], after: 6, reason: "Holiday" },
+      })
+    ).toBe("Day RN on Dec 24-25: varied → 6 (Holiday)");
+    expect(describeStaffingAudit({ action: "STAFFING_DATES_RESET", metadata: { dates, removed: [] } })).toBe(
+      "Dec 24-25: back to the usual numbers"
+    );
   });
 });

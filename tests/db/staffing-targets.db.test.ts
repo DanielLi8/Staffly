@@ -2,10 +2,10 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { db } from "@/lib/db";
 import { addDaysToKey } from "@/lib/timezone";
 import {
-  applySundayNumbers,
   loadStaffingTargets,
-  removeTargetOverride,
+  resetDateTargets,
   saveWeeklyTargets,
+  setDateTargets,
   setShiftPattern,
   setTargetOverride,
   todayKey,
@@ -150,30 +150,77 @@ describe("staffing targets store (Postgres)", () => {
     ).toMatchObject({ ok: false, reason: "PAST_DATE" });
   });
 
-  it("removes an override once, and says so the second time", async () => {
-    const date = addDaysToKey(todayKey(), 3);
-    await setTargetOverride(adminId, { templateId: night.id, date, role: "PSW", count: 2, reason: null, expected: null });
-    const o = await db.staffingTargetOverride.findFirstOrThrow({ where: { templateId: night.id, date } });
-    expect(await removeTargetOverride(adminId, { overrideId: o.id })).toMatchObject({ ok: true });
-    expect(await removeTargetOverride(adminId, { overrideId: o.id })).toMatchObject({ ok: false, reason: "STALE" });
+  it("sets many dates in one save, keeping an exception only where the number differs from usual", async () => {
+    // A Friday to Sunday: usual Day RN is 4 on the Friday, 0 on the weekend.
+    let friday = addDaysToKey(todayKey(), 14);
+    while (new Date(`${friday}T12:00:00Z`).getUTCDay() !== 5) friday = addDaysToKey(friday, 1);
+    const dates = [friday, addDaysToKey(friday, 1), addDaysToKey(friday, 2)];
+    const cells = [
+      { templateId: day.id, role: "RN" as const, count: 4 },
+      { templateId: night.id, role: "PSW" as const, count: 2 },
+    ];
+    const save = (over: Partial<Parameters<typeof setDateTargets>[1]> = {}) =>
+      setDateTargets(adminId, { departmentId: deptId, dates, cells, reason: "Extra beds", expected: [], ...over });
+    const auditsBefore = (await auditRows()).length;
+
+    expect(await save()).toEqual({ ok: true, message: "Saved for 3 dates." });
+    const rows = await db.staffingTargetOverride.findMany({
+      where: { template: { departmentId: deptId }, date: { in: dates } },
+      orderBy: [{ role: "asc" }, { date: "asc" }],
+    });
+    expect(rows.map((o) => [o.role, o.date, o.count, o.reason])).toEqual([
+      ["RN", dates[1], 4, "Extra beds"],
+      ["RN", dates[2], 4, "Extra beds"],
+      ...dates.map((d) => ["PSW", d, 2, "Extra beds"]),
+    ]);
+    // One history line per number, not one per date.
+    expect((await auditRows()).slice(auditsBefore).map((r) => r.action)).toEqual(["STAFFING_DATES_SET", "STAFFING_DATES_SET"]);
+
+    // The same page again: what it saw (no exceptions) is out of date now.
+    expect(await save()).toMatchObject({ ok: false, reason: "STALE" });
+    const expected = rows.map(({ templateId, date, role, count }) => ({ templateId, date, role, count }));
+    expect(await save({ expected })).toMatchObject({ ok: false, reason: "NO_CHANGE" });
+
+    expect(await resetDateTargets(adminId, { departmentId: deptId, dates, expected: [] })).toMatchObject({ reason: "STALE" });
+    expect(await resetDateTargets(adminId, { departmentId: deptId, dates, expected })).toEqual({
+      ok: true,
+      message: "3 dates are back to the usual numbers.",
+    });
+    expect(await db.staffingTargetOverride.count({ where: { templateId: { in: [day.id, night.id] }, date: { in: dates } } })).toBe(0);
+    expect(await resetDateTargets(adminId, { departmentId: deptId, dates, expected: [] })).toMatchObject({ reason: "NO_CHANGE" });
   });
 
-  it("the holiday shortcut gives a date the Sunday numbers", async () => {
-    await saveWeeklyTargets(adminId, {
-      departmentId: deptId,
-      changes: [{ templateId: day.id, role: "RN", days: ["SUN"], before: [0], count: 2 }],
-    });
-    let date = addDaysToKey(todayKey(), 1);
-    while (new Date(`${date}T12:00:00Z`).getUTCDay() !== 3) date = addDaysToKey(date, 1); // a Wednesday
+  it("lets only one of two admins saving the same dates win", async () => {
+    const dates = [addDaysToKey(todayKey(), 40), addDaysToKey(todayKey(), 41)];
+    const save = (count: number) =>
+      setDateTargets(adminId, {
+        departmentId: deptId,
+        dates,
+        cells: [{ templateId: night.id, role: "RN", count }],
+        reason: null,
+        expected: [],
+      });
+    const results = await Promise.all([save(5), save(7)]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.filter((r) => !r.ok && r.reason === "STALE")).toHaveLength(1);
+    const rows = await db.staffingTargetOverride.findMany({ where: { templateId: night.id, date: { in: dates } } });
+    expect(rows.map((r) => r.count)).toEqual(results[0].ok ? [5, 5] : [7, 7]);
+  });
 
-    expect(await applySundayNumbers(adminId, { departmentId: deptId, date, reason: "Stat holiday" })).toMatchObject({ ok: true });
-    const overrides = await db.staffingTargetOverride.findMany({ where: { template: { departmentId: deptId }, date } });
-    // Day RN differs from Sunday (4 vs 2); every other cell is 0 both ways, so no override.
-    expect(overrides.map((o) => [o.templateId, o.role, o.count, o.reason])).toEqual([[day.id, "RN", 2, "Stat holiday"]]);
-    expect(await applySundayNumbers(adminId, { departmentId: deptId, date, reason: "Stat holiday" })).toMatchObject({
-      ok: false,
-      reason: "NO_CHANGE",
-    });
+  it("refuses the whole save when any picked date is in the past, or a shift is another department's", async () => {
+    const other = await db.shiftTemplate.findFirstOrThrow({ where: { departmentId: { not: deptId } } });
+    const base = { departmentId: deptId, reason: null, expected: [] };
+    expect(
+      await setDateTargets(adminId, {
+        ...base,
+        dates: [todayKey(), addDaysToKey(todayKey(), -1)],
+        cells: [{ templateId: day.id, role: "RN", count: 9 }],
+      })
+    ).toMatchObject({ ok: false, reason: "PAST_DATE" });
+    expect(
+      await setDateTargets(adminId, { ...base, dates: [todayKey()], cells: [{ templateId: other.id, role: "RN", count: 9 }] })
+    ).toMatchObject({ ok: false, reason: "NOT_FOUND" });
+    expect(await db.staffingTargetOverride.count({ where: { count: 9 } })).toBe(0);
   });
 
   it("changes shift times and length, refusing a stale edit", async () => {

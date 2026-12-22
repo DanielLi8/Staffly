@@ -74,6 +74,7 @@ test("a manager drafts their unit's schedule, a clerk can only look, and a nurse
   await expect(units).toHaveCount(1);
   await units.getByRole("link").click();
   await manager.getByRole("button", { name: "Start draft" }).click();
+  await manager.getByRole("link", { name: "Month", exact: true }).click();
   const cell = manager.getByRole("button", { name: /^Maria Santos, \w+, \w+ 10:/ });
   await cell.click();
   await expect(cell).toHaveAccessibleName(/: D,/);
@@ -84,6 +85,7 @@ test("a manager drafts their unit's schedule, a clerk can only look, and a nurse
   await expect(clerk.getByRole("heading", { name: "Emergency Department draft schedule" })).toBeVisible();
   const main = clerk.getByRole("main");
   await expect(main.getByText(/^Draft, 1 shift\./)).toBeVisible();
+  await main.getByRole("link", { name: "Month", exact: true }).click();
   await expect(main.getByText(/^Maria Santos, \w+, \w+ 10:/)).toHaveCount(1);
   await expect(main.locator("table").getByRole("button")).toHaveCount(0);
   await expect(main.getByRole("button", { name: /Publish|Discard/ })).toHaveCount(0);
