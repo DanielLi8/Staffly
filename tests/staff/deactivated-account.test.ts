@@ -24,6 +24,7 @@ const SHIFT = {
   endsAt: new Date(start.getTime() + 8 * 3_600_000),
   roleNeeded: "Registered Nurse (RN)",
   campaign: null,
+  hospitalId: null,
 };
 
 beforeEach(() => {

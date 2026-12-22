@@ -38,7 +38,7 @@ export function AdminApprovalsList({ requests }: { requests: PendingShiftSwapApp
 
   const receiversOf = (r: PendingShiftSwapApproval) => freshReceivers[r.id] ?? r.receivers;
   const hasWarnings = (r: PendingShiftSwapApproval) => receiversOf(r).some((x) => x.check.warnings.length > 0);
-  const isBlocked = (r: PendingShiftSwapApproval) => receiversOf(r).some((x) => x.check.blocks.length > 0);
+  const isBlocked = (r: PendingShiftSwapApproval) => r.disciplineMismatch !== null || receiversOf(r).some((x) => x.check.blocks.length > 0);
 
   function approve(r: PendingShiftSwapApproval) {
     const id = r.id;
@@ -114,6 +114,7 @@ export function AdminApprovalsList({ requests }: { requests: PendingShiftSwapApp
                 </div>
               ))}
             </div>
+            {r.disciplineMismatch && <p className="text-sm text-accent-700">{r.disciplineMismatch}</p>}
             {confirmId === r.id && (
               <p className="text-xs text-neutral-500">Approve despite the warnings?</p>
             )}

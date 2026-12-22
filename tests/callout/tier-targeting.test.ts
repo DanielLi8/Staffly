@@ -22,7 +22,9 @@ const SHIFT = {
 
 function staff(overrides: Partial<TierCandidate> & { id: string }): TierCandidate {
   return {
+    seniorityHours: null,
     seniorityRank: null,
+    payType: "STRAIGHT",
     hireDate: null,
     departmentIds: [],
     availabilities: [],
@@ -65,46 +67,21 @@ describe("windowsOverlap", () => {
 });
 
 describe("tierFor", () => {
-  it("puts department staff with an overlapping AVAILABLE window in tier 1", () => {
-    const candidate = staff({
-      id: "a",
-      departmentIds: ["dept-er"],
-      availabilities: [AVAILABLE_WINDOW],
-    });
-    expect(tierFor(candidate, SHIFT)).toBe(1);
+  it("puts department staff at straight time in tier 1, whatever availability they declared", () => {
+    const er = { departmentIds: ["dept-er"] };
+    expect(tierFor(staff({ id: "a", ...er, availabilities: [AVAILABLE_WINDOW] }), SHIFT)).toBe(1);
+    expect(tierFor(staff({ id: "b", ...er }), SHIFT)).toBe(1);
+    expect(tierFor(staff({ id: "c", ...er, availabilities: [{ ...AVAILABLE_WINDOW, status: "TENTATIVE" }] }), SHIFT)).toBe(1);
   });
 
-  it("puts department staff with no availability record in tier 2", () => {
-    expect(tierFor(staff({ id: "b", departmentIds: ["dept-er"] }), SHIFT)).toBe(2);
+  it("puts straight-time staff from another department in tier 2", () => {
+    expect(tierFor(staff({ id: "e", departmentIds: ["dept-icu"] }), SHIFT)).toBe(2);
+    expect(tierFor(staff({ id: "f", departmentIds: [] }), SHIFT)).toBe(2);
   });
 
-  it("puts department staff whose availability misses the window in tier 2", () => {
-    const candidate = staff({
-      id: "c",
-      departmentIds: ["dept-er"],
-      availabilities: [
-        {
-          startsAt: new Date("2026-08-15T07:00:00Z"),
-          endsAt: new Date("2026-08-15T19:00:00Z"),
-          status: "AVAILABLE",
-        },
-      ],
-    });
-    expect(tierFor(candidate, SHIFT)).toBe(2);
-  });
-
-  it("treats TENTATIVE as 'nothing declared' - tier 2, not tier 1", () => {
-    const candidate = staff({
-      id: "d",
-      departmentIds: ["dept-er"],
-      availabilities: [{ ...AVAILABLE_WINDOW, status: "TENTATIVE" }],
-    });
-    expect(tierFor(candidate, SHIFT)).toBe(2);
-  });
-
-  it("puts eligible staff from another department in tier 3", () => {
-    expect(tierFor(staff({ id: "e", departmentIds: ["dept-icu"] }), SHIFT)).toBe(3);
-    expect(tierFor(staff({ id: "f", departmentIds: [] }), SHIFT)).toBe(3);
+  it("puts anyone it would be overtime for in tier 3, in any department", () => {
+    expect(tierFor(staff({ id: "o1", departmentIds: ["dept-er"], payType: "OVERTIME" }), SHIFT)).toBe(3);
+    expect(tierFor(staff({ id: "o2", departmentIds: ["dept-icu"], payType: "OVERTIME" }), SHIFT)).toBe(3);
   });
 
   it("excludes anyone explicitly UNAVAILABLE for the window, in any department", () => {
@@ -120,15 +97,6 @@ describe("tierFor", () => {
     });
     expect(tierFor(inDept, SHIFT)).toBeNull();
     expect(tierFor(otherDept, SHIFT)).toBeNull();
-  });
-
-  it("prefers a firm AVAILABLE when the same person also has a TENTATIVE window", () => {
-    const candidate = staff({
-      id: "i",
-      departmentIds: ["dept-er"],
-      availabilities: [{ ...AVAILABLE_WINDOW, status: "TENTATIVE" }, AVAILABLE_WINDOW],
-    });
-    expect(tierFor(candidate, SHIFT)).toBe(1);
   });
 });
 
@@ -151,31 +119,28 @@ describe("buildTierRoster", () => {
     departmentIds: ["dept-er"],
     availabilities: [AVAILABLE_WINDOW],
   });
-  const noAvailability = staff({
-    id: "no-avail",
-    seniorityRank: 2,
-    departmentIds: ["dept-er"],
-  });
+  const mostHours = staff({ id: "hours", seniorityHours: 12000, departmentIds: ["dept-er"] });
   const otherDept = staff({ id: "other", seniorityRank: 3, departmentIds: ["dept-icu"] });
+  const overtime = staff({ id: "overtime", seniorityHours: 20000, payType: "OVERTIME", departmentIds: ["dept-er"] });
   const refused = staff({
     id: "refused",
     departmentIds: ["dept-er"],
     availabilities: [{ ...AVAILABLE_WINDOW, status: "UNAVAILABLE" }],
   });
 
-  const pool = [unrankedEarlyHire, midByRank, otherDept, refused, noAvailability, senior];
+  const pool = [unrankedEarlyHire, midByRank, otherDept, refused, overtime, mostHours, senior];
 
   it("buckets each candidate into exactly one tier", () => {
     const roster = buildTierRoster(SHIFT, pool);
-    expect(roster[1].map((c) => c.id)).toEqual(["senior", "mid", "early"]);
-    expect(roster[2].map((c) => c.id)).toEqual(["no-avail"]);
-    expect(roster[3].map((c) => c.id)).toEqual(["other"]);
+    expect(roster[1].map((c) => c.id)).toEqual(["hours", "senior", "mid", "early"]);
+    expect(roster[2].map((c) => c.id)).toEqual(["other"]);
+    expect(roster[3].map((c) => c.id)).toEqual(["overtime"]);
   });
 
-  it("orders each tier most-senior-first, ranked before unranked", () => {
+  it("orders each tier most-senior-first, hours before rank before neither", () => {
     const roster = buildTierRoster(SHIFT, pool);
-    // rank 1 < rank 4 < (unranked, however early the hire date).
-    expect(roster[1].map((c) => c.id)).toEqual(["senior", "mid", "early"]);
+    // uploaded hours < rank 1 < rank 4 < (unranked, however early the hire date).
+    expect(roster[1].map((c) => c.id)).toEqual(["hours", "senior", "mid", "early"]);
   });
 
   it("never includes an UNAVAILABLE candidate in any tier", () => {
@@ -197,7 +162,7 @@ describe("buildTierRoster", () => {
   });
 
   it("candidatesForTier returns the same list as the roster bucket", () => {
-    expect(candidatesForTier(SHIFT, pool, 2).map((c) => c.id)).toEqual(["no-avail"]);
+    expect(candidatesForTier(SHIFT, pool, 2).map((c) => c.id)).toEqual(["other"]);
   });
 });
 
@@ -226,8 +191,15 @@ describe("tierReach", () => {
   });
 
   it("keeps someone reached in a tier they no longer qualify for in its pool", () => {
-    // "x" was texted in tier 2, then set availability and now sits in no tier-2 bucket.
+    // "x" was contacted in tier 2, then picked up a shift and now sits in no tier-2 bucket.
     const reach = tierReach(roster, [{ tier: 2, userId: "x" }]);
     expect(reach[2]).toEqual({ candidateCount: 1, reachedCount: 1 });
+  });
+
+  it("counts someone only in the tier that reached them, not the one they moved to", () => {
+    // "b" was contacted in tier 1 at straight time and would now be overtime (tier 3).
+    const reach = tierReach(roster, [{ tier: 1, userId: "b" }]);
+    expect(reach[1]).toEqual({ candidateCount: 2, reachedCount: 1 });
+    expect(reach[3]).toEqual({ candidateCount: 1, reachedCount: 0 });
   });
 });

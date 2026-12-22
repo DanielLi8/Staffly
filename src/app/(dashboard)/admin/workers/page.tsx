@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Plus } from "lucide-react";
+import { ListOrdered, Plus } from "lucide-react";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { STAFF_PAGE_ROLES } from "@/lib/roles/access-role";
@@ -84,13 +84,22 @@ export default async function AdminStaffPage() {
             {departments.length === 1 ? "department" : "departments"}
           </p>
         </div>
-        <Link
-          href="/admin/workers/new"
-          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 self-start rounded-md bg-primary-700 px-4 text-sm font-medium text-white transition-colors hover:bg-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 sm:self-auto"
-        >
-          <Plus className="h-4 w-4" aria-hidden />
-          Add staff
-        </Link>
+        <div className="flex shrink-0 flex-wrap gap-2 self-start sm:self-auto">
+          <Link
+            href="/admin/workers/seniority"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-neutral-300 bg-white px-4 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+          >
+            <ListOrdered className="h-4 w-4" aria-hidden />
+            Seniority list
+          </Link>
+          <Link
+            href="/admin/workers/new"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary-700 px-4 text-sm font-medium text-white transition-colors hover:bg-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
+          >
+            <Plus className="h-4 w-4" aria-hidden />
+            Add staff
+          </Link>
+        </div>
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">

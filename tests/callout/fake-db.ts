@@ -16,11 +16,14 @@ export interface FakeStaff {
   phoneVerifiedAt: Date | null;
   /** Base clinical position, matched against `Shift.roleNeeded`. */
   position: string | null;
+  seniorityHours?: number | null;
   seniorityRank: number | null;
   hireDate: Date | null;
   departmentIds: string[];
   availabilities: { startsAt: Date; endsAt: Date; status: AvailabilityStatus }[];
   deactivatedAt?: Date | null;
+  /** Shifts they already hold: what makes this one overtime for them, or impossible. */
+  assigned?: { startsAt: Date; endsAt: Date }[];
 }
 
 export interface FakeShift {
@@ -224,9 +227,17 @@ export function createFakeDb(state: FakeState) {
         };
       },
       async findMany() {
-        // Only used by the dashboard's rest-and-hours lookup, which these tests do not
-        // exercise; an empty result keeps the shape honest.
-        return [];
+        // The rest-and-hours lookup (checkWorkloads): everyone's assigned shifts.
+        return state.staff.flatMap((s) =>
+          (s.assigned ?? []).map((a, i) => ({
+            id: `${s.id}-shift-${i}`,
+            ...a,
+            status: "ASSIGNED",
+            departmentId: state.shift.departmentId,
+            assignedWorkerId: s.id,
+            department: { name: state.shift.departmentName },
+          }))
+        );
       },
       async create({ data }: { data: Record<string, unknown> }) {
         state.shift = {
@@ -341,6 +352,7 @@ export function createFakeDb(state: FakeState) {
           phone: s.phone,
           phoneVerifiedAt: s.phoneVerifiedAt,
           position: s.position,
+          seniorityHours: s.seniorityHours ?? null,
           seniorityRank: s.seniorityRank,
           hireDate: s.hireDate,
           departmentMemberships: s.departmentIds.map((departmentId) => ({ departmentId })),
@@ -383,7 +395,7 @@ export function createFakeDb(state: FakeState) {
         where,
       }: {
         where:
-          | { shiftId: string; tier: number; userId: { in: string[] } }
+          | { shiftId: string; tier: { not: number } }
           | { userId: string; channel: string; response: null };
       }) {
         if (!("shiftId" in where)) {
@@ -407,8 +419,7 @@ export function createFakeDb(state: FakeState) {
         return state.attempts.filter(
           (a) =>
             a.shiftId === where.shiftId &&
-            a.tier === where.tier &&
-            where.userId.in.includes(a.userId)
+            a.tier !== where.tier.not
         );
       },
       async updateMany({
