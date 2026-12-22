@@ -18,7 +18,7 @@ import { dispatchOutreach, loadOutreachShift, NO_TIER } from "@/lib/outreach";
 import { positionMatchesRole } from "@/lib/shifts/role-match";
 import { bidAcceptance } from "@/lib/shifts/bid-window";
 
-export const HAND_PICKED_ACTION = "CALLOUT_STAFF_ADDED";
+const HAND_PICKED_ACTION = "CALLOUT_STAFF_ADDED";
 export const MAX_HAND_PICKS = 50;
 
 export type HandPickNote = "WORKING" | "UNAVAILABLE" | "AVAILABLE" | null;

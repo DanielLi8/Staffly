@@ -10,14 +10,14 @@ import { db } from "@/lib/db";
 import { actorFromSession, getSession } from "@/lib/auth";
 import { canManageShifts, shiftListWhere } from "@/lib/authz";
 import { AddStaffPanel } from "@/features/callout/add-staff-panel";
-import { HAND_PICKED_ACTION, listHandPickCandidates } from "@/lib/callout/hand-pick";
+import { listHandPickCandidates } from "@/lib/callout/hand-pick";
 import { loadFillDashboard } from "@/lib/callout/dashboard";
 import { formatShiftDate, formatDateTime, formatShiftRange } from "@/lib/utils";
 import { hospitalDateTime, hospitalMonthDay, hospitalWeekday } from "@/lib/timezone";
 import { CancelShiftButton } from "./cancel-shift-button";
 import { EditShiftTimeForm } from "./edit-shift-time-form";
 import { canCancelShift } from "@/lib/shift-status";
-import { SWAP_REASSIGNED_ACTION_LABEL } from "@/lib/shift-swap/audit";
+import { activityLabel } from "@/lib/shifts/activity-label";
 import { LiveRefresh } from "@/features/live/live-refresh";
 import { formatLiveTopic, LIVE_POLL_INTERVAL_MS, type LiveTopic } from "@/lib/live/topics";
 import { liveRevision } from "@/lib/live/revision";
@@ -194,7 +194,7 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
                       <li key={activity.id} className="relative">
                         <span className="absolute -left-[21px] w-3 h-3 rounded-full bg-primary-200 border-2 border-white" aria-hidden="true" />
                         <p className="text-sm font-medium text-neutral-800">
-                          {formatActivityAction(activity.action)}
+                          {activityLabel(activity.action)}
                         </p>
                         {activity.details && (
                           <p className="text-xs text-neutral-500">{activity.details}</p>
@@ -271,33 +271,6 @@ function InfoRow({
       </div>
     </div>
   );
-}
-
-function formatActivityAction(action: string): string {
-  const map: Record<string, string> = {
-    SHIFT_CREATED: "Shift created",
-    UNIT_SCHEDULE_ENTERED: "Scheduled from the unit schedule",
-    WORKER_ASSIGNED: "Worker assigned",
-    SHIFT_REOPENED: "Reopened - assignee deactivated",
-    SHIFT_CANCELLED: "Shift cancelled",
-    SHIFT_CLOSED: "Shift closed",
-    SHIFT_TIME_EDITED: "Shift time edited",
-    CALLOUT_STARTED: "Callout opened",
-    CALLOUT_TIER1_SENT: "Tier 1 outreach sent",
-    CALLOUT_ESCALATED: "Callout escalated",
-    [HAND_PICKED_ACTION]: "Staff added to the callout",
-    CALLOUT_HELD: "Callout put on hold",
-    CALLOUT_RESUMED: "Callout resumed",
-    CALLOUT_STOPPED: "Outreach stopped",
-    CALLOUT_EXHAUSTED: "All tiers contacted",
-    CALLOUT_FILLED: "Callout closed - shift filled",
-    CALLOUT_PAST_START: "Shift start passed unfilled",
-    SICK_CALL_RECORDED: "Sick call recorded",
-    SICK_CALL_COVER_POSTED: "Cover callout posted",
-    SICK_CALL_LEFT_UNCOVERED: "Left uncovered",
-    ...SWAP_REASSIGNED_ACTION_LABEL,
-  };
-  return map[action] ?? action;
 }
 
 function sickCallCardData(
