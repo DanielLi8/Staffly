@@ -61,7 +61,7 @@ test("an admin edits a weekday target and a one-date override", async ({ page })
 
   const overrides = page.getByRole("region", { name: "Date overrides" });
   const row = overrides.getByRole("listitem").filter({ hasText: "E2E census spike" });
-  await expect(row).toContainText(`Night PSW`);
+  await expect(row).toContainText(`Night HCA`);
   await expect(row).toContainText(`(usually ${usual})`);
 
   // Put everything back.

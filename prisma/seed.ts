@@ -166,7 +166,7 @@ async function main() {
         password: workerPassword,
         role: Role.STAFF,
         department: "Emergency",
-        position: "Personal Support Worker",
+        position: "Healthcare Aide",
         hospitalId: hospital.id,
         hireDate: new Date("2021-08-05"),
         phone: "+14165550104",
@@ -672,7 +672,7 @@ const ON_ROTATION = ["Grace Liu", "Omar Haddad", "Hannah Byrne", "Fatima Noor", 
 
 /**
  * A fuller Med/Surg roster for the unit schedule entry grid: RNs, RPNs and
- * PSWs (login `med1@staffly.com` ... / worker123), each with a simple
+ * healthcare aides (login `med1@staffly.com` ... / worker123), each with a simple
  * repeating Day or Evening rotation for this hospital month so the grid and
  * its needed-vs-scheduled counts have something real on first load. Day/Day
  * and Evening/Evening rotations keep 16 h rest and at most 3 days in a row.
@@ -688,8 +688,8 @@ async function seedMedSurgRoster(medId: string, hospitalId: string, password: st
     ["Fatima Noor", "Registered Practical Nurse"],
     ["Lucas Tremblay", "Registered Practical Nurse"],
     ["Mei Wong", "Registered Practical Nurse"],
-    ["Rosa Alvarez", "Personal Support Worker"],
-    ["Kwame Mensah", "Personal Support Worker"],
+    ["Rosa Alvarez", "Healthcare Aide"],
+    ["Kwame Mensah", "Healthcare Aide"],
   ];
   const med = await prisma.department.findUniqueOrThrow({ where: { id: medId } });
   const templates = await prisma.shiftTemplate.findMany({ where: { departmentId: medId, pattern: "EIGHT_HOUR" } });
@@ -709,7 +709,7 @@ async function seedMedSurgRoster(medId: string, hospitalId: string, password: st
       },
     });
     await prisma.departmentMembership.create({
-      data: { departmentId: medId, userId: user.id, title: { "Registered Nurse": "RN", "Registered Practical Nurse": "RPN" }[position] ?? "PSW" },
+      data: { departmentId: medId, userId: user.id, title: { "Registered Nurse": "RN", "Registered Practical Nurse": "RPN" }[position] ?? "HCA" },
     });
     // Full-time staff get a 6-week rotation for the schedule planner: two weeks
     // each of Day, Evening and Night from the first day of a pay period, ten

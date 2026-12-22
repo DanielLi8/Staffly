@@ -81,7 +81,7 @@ describe("loadTierCandidates role filtering", () => {
   it("excludes a department member whose position does not match the shift's required role", async () => {
     findManyMock.mockResolvedValue([
       dbUser({ id: "lead-rn", position: "Registered Nurse" }),
-      dbUser({ id: "psw", position: "Personal Support Worker" }),
+      dbUser({ id: "psw", position: "Healthcare Aide" }),
     ]);
 
     const candidates = await loadTierCandidates(SHIFT);

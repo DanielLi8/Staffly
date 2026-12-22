@@ -25,7 +25,9 @@ describe("positionMatchesRole", () => {
   });
 
   it("does not match a different clinical position", () => {
-    expect(positionMatchesRole("Personal Support Worker", "Registered Nurse (RN)")).toBe(false);
+    expect(positionMatchesRole("Healthcare Aide", "Registered Nurse (RN)")).toBe(false);
+    expect(positionMatchesRole("Personal Support Worker", "Healthcare Aide")).toBe(true);
+    expect(positionMatchesRole("Certified Nursing Assistant (CNA)", "Healthcare Aide")).toBe(true);
   });
 
   it("fails closed when position is null or empty", () => {

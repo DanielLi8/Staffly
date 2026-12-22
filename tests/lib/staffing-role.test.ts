@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { STAFFING_ROLES, staffingRoleOf } from "@/lib/roles/staffing-role";
 
 describe("staffingRoleOf", () => {
-  it("counts RN, RPN and PSW only", () => {
+  it("counts RN, RPN and aides (stored as PSW) only", () => {
     expect(STAFFING_ROLES).toEqual(["RN", "RPN", "PSW"]);
   });
 
@@ -19,12 +19,13 @@ describe("staffingRoleOf", () => {
     ["PSW (health care aide)", "PSW"],
     ["Health Care Aide", "PSW"],
     ["HCA", "PSW"],
+    ["Healthcare Aide", "PSW"],
+    ["Certified Nursing Assistant (CNA)", "PSW"],
   ])("maps %j to %s", (label, role) => {
     expect(staffingRoleOf(label)).toBe(role);
   });
 
   it.each([
-    "Certified Nursing Assistant (CNA)",
     "Respiratory Therapist",
     "Emergency MD",
     "Nurse Manager",

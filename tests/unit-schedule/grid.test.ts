@@ -15,7 +15,7 @@ describe("buildUnitRows", () => {
   it("groups RN, RPN, PSW, then everyone else, by name within each", () => {
     const rows = buildUnitRows([
       member("Zoe", "Registered Nurse"),
-      member("Bea", "Personal Support Worker"),
+      member("Bea", "Healthcare Aide"),
       member("Cal", "Respiratory Therapist"),
       member("Ann", "Registered Practical Nurse"),
       member("Abe", "Registered Nurse"),

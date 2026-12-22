@@ -15,13 +15,28 @@
  * position, not a different position.
  */
 
-/** Strips a trailing " (ABBR)" and normalizes case/whitespace for comparison. */
+/**
+ * Names that mean a role now stored under another name. Personal Support Worker
+ * and Certified Nursing Assistant became one role, Healthcare Aide (Wei,
+ * 2026-12-22); rows were migrated, this covers any legacy text left behind.
+ */
+const ROLE_ALIASES: Record<string, string> = {
+  "personal support worker": "healthcare aide",
+  psw: "healthcare aide",
+  "certified nursing assistant": "healthcare aide",
+  cna: "healthcare aide",
+  "health care aide": "healthcare aide",
+  hca: "healthcare aide",
+};
+
+/** Strips a trailing " (ABBR)", normalizes case/whitespace and folds old role names for comparison. */
 export function normalizeRoleLabel(label: string): string {
-  return label
+  const plain = label
     .replace(/\s*\([^)]*\)\s*$/, "")
     .trim()
     .toLowerCase()
     .replace(/\s+/g, " ");
+  return ROLE_ALIASES[plain] ?? plain;
 }
 
 /**
