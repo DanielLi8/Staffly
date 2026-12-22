@@ -15,7 +15,11 @@ import {
   listDecidedShiftSwaps,
   listPendingShiftSwapApprovals,
 } from "@/app/actions/shift-swap-approvals";
-import { acceptShiftSwapRequest } from "@/app/actions/shift-swap";
+import {
+  acceptShiftSwapRequest,
+  createShiftSwapRequest,
+  listUnitGiveawayCandidates,
+} from "@/app/actions/shift-swap";
 import { createStaffMember } from "@/app/actions/staff";
 import {
   discardSchedulePlan,
@@ -39,6 +43,7 @@ let mine: RaceFixtures;
 let other: RaceFixtures;
 let manager: User;
 let clerk: User;
+let secondClerk: User;
 
 beforeAll(async () => {
   mine = await createFixtures("roles-mine");
@@ -47,26 +52,28 @@ beforeAll(async () => {
     db.user.create({
       data: {
         name,
-        email: `roles-${role.toLowerCase()}-${mine.tag}@test.invalid`,
+        email: `roles-${name.split(" ")[0].toLowerCase()}-${mine.tag}@test.invalid`,
         role,
+        position: role === "UNIT_CLERK" ? "Unit Clerk" : null,
         departmentMemberships: { create: { departmentId: mine.departmentId, title: name } },
       },
     });
   manager = await member("MANAGER", "Mona Manager");
   clerk = await member("UNIT_CLERK", "Cleo Clerk");
+  secondClerk = await member("UNIT_CLERK", "Cass Clerk");
 });
 
 afterAll(async () => {
   // The manager and clerk are only referenced by rows the fixtures' shifts cascade to.
   for (const f of [mine, other]) {
     if (!f) continue;
-    await db.notification.deleteMany({ where: { userId: { in: [manager.id, clerk.id] } } });
+    await db.notification.deleteMany({ where: { userId: { in: [manager.id, clerk.id, secondClerk.id] } } });
     await db.shiftSwapRequest.deleteMany({ where: { approvedById: manager.id } });
     await db.shiftActivity.deleteMany({ where: { actorId: manager.id } });
   }
   await cleanup(mine);
   await cleanup(other);
-  await db.user.deleteMany({ where: { id: { in: [manager.id, clerk.id] } } });
+  await db.user.deleteMany({ where: { id: { in: [manager.id, clerk.id, secondClerk.id] } } });
 });
 
 const hoursLater = (d: Date, h: number) => new Date(d.getTime() + h * 3_600_000);
@@ -170,8 +177,8 @@ describe("manager", () => {
   it("places and removes shifts on their unit's grid only, and can't change needed numbers", async () => {
     const date = hospitalDate(new Date(Date.now() + 10 * 24 * 3_600_000));
     const view = (await loadUnitSchedule(mine.departmentId, date.slice(0, 7)))!;
-    // Their own membership is access, not a roster row.
-    expect(view.members.map((m) => m.userId).sort()).toEqual(mine.workers.map((w) => w.id).sort());
+    // The manager's own membership is access, not a roster row. Clerks work shifts, so they get one.
+    expect(view.members.map((m) => m.userId).sort()).toEqual([...mine.workers, clerk, secondClerk].map((w) => w.id).sort());
     const templateId = view.templates.find((t) => t.code === "D")!.id;
     const place = (departmentId: string) =>
       as(manager, () => placeUnitShift({ departmentId, userId: mine.workers[0].id, date, templateId }));
@@ -245,6 +252,33 @@ describe("manager", () => {
       where: shiftListWhere({ id: manager.id, role: "MANAGER" }, { id: { in: [own.id, theirs.id] } }),
     });
     expect(seen.map((s) => s.id)).toEqual([own.id]);
+  });
+});
+
+describe("a scheduled unit clerk", () => {
+  it("is booked on the unit's grid as a clerk, and gives the shift to another clerk but not a nurse", async () => {
+    const date = hospitalDate(new Date(Date.now() + 12 * 24 * 3_600_000));
+    const view = (await loadUnitSchedule(mine.departmentId, date.slice(0, 7)))!;
+    const templateId = view.templates.find((t) => t.code === "D")!.id;
+    const placed = await as(manager, () =>
+      placeUnitShift({ departmentId: mine.departmentId, userId: clerk.id, date, templateId })
+    );
+    expect(placed).toMatchObject({ ok: true });
+    if (!placed.ok) return;
+    const giveShiftId = placed.shift.id;
+    expect(await db.shift.findUnique({ where: { id: giveShiftId } })).toMatchObject({ roleNeeded: "Unit Clerk" });
+
+    const offeredTo = await as(clerk, () => listUnitGiveawayCandidates(giveShiftId));
+    expect(offeredTo.map((c) => c.userId)).toEqual([secondClerk.id]);
+
+    const give = (targetUserId: string) =>
+      as(clerk, () => createShiftSwapRequest({ kind: "GIVEAWAY", giveShiftId, targetUserId }));
+    expect(await give(mine.workers[0].id)).toMatchObject({ ok: false });
+    expect(await give(secondClerk.id)).toMatchObject({ ok: true });
+    const request = await db.shiftSwapRequest.findFirstOrThrow({ where: { giveShiftId } });
+    expect(await as(secondClerk, () => acceptShiftSwapRequest(request.id))).toEqual({ ok: true });
+    expect(await as(manager, () => approveShiftSwapRequest(request.id))).toEqual({ ok: true });
+    expect(await db.shift.findUnique({ where: { id: giveShiftId } })).toMatchObject({ assignedWorkerId: secondClerk.id });
   });
 });
 

@@ -11,6 +11,7 @@ import { buildTargetBook } from "@/lib/staffing/targets";
 import { activeTemplates } from "@/lib/staffing/templates";
 import { buildNeedRows, rolesToShow, type NeedRow, type NeedsTemplate } from "@/lib/staffing/needs";
 import { buildLocationScheduleGrid, openShiftsByDay, type GridShift, type LocationScheduleRow } from "./grid";
+import { ROSTER_ROLES } from "@/lib/roles/access-role";
 
 export interface LocationScheduleNeeds {
   /** The department's active shift templates, in display order. */
@@ -71,7 +72,7 @@ export async function loadLocationSchedule(
   const [roster, shifts, openShifts, templates, weekly, overrides] = await Promise.all([
     db.departmentMembership.findMany({
       // A manager or unit clerk is a member for access, not on the roster.
-      where: { departmentId, user: { role: "STAFF" } },
+      where: { departmentId, user: { role: { in: ROSTER_ROLES } } },
       include: { user: { select: { id: true, name: true, position: true, image: true } } },
       orderBy: { user: { name: "asc" } },
     }),

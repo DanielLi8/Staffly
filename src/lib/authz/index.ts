@@ -41,17 +41,16 @@ export function requireRole(actor: Actor, ...roles: Role[]): Actor {
  * The set of shifts an actor is allowed to READ, expressed as a Prisma filter.
  *
  * - ADMIN: every shift (the merged scheduler + admin role).
- * - STAFF: shifts they can act on - open ones, ones they bid on, or ones
+ * - STAFF and UNIT_CLERK: shifts they can act on - open ones, ones they bid on, or ones
  *   assigned to them.
  * - MANAGER: every shift in the units they manage.
- * - UNIT_CLERK: none. They read a unit's schedule through
- *   {@link canViewLocationSchedule}, never a shift, its bids or its callout.
  */
 export function shiftReadScope(actor: Actor): Prisma.ShiftWhereInput {
   switch (actor.role) {
     case "ADMIN":
       return {};
     case "STAFF":
+    case "UNIT_CLERK":
       return {
         OR: [
           { status: "OPEN" },

@@ -8,8 +8,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import { ACCESS_ROLE_LABEL, STAFF_PAGE_ROLES, STAFF_PAGE_ROLE_HINT, type StaffPageRole } from "@/lib/roles/access-role";
-import { POSITIONS, findPosition } from "@/lib/staff/positions";
+import {
+  ACCESS_ROLE_LABEL,
+  STAFF_PAGE_ROLES,
+  STAFF_PAGE_ROLE_HINT,
+  isRosterRole,
+  type StaffPageRole,
+} from "@/lib/roles/access-role";
+import { CLERK_POSITION, POSITIONS, findPosition } from "@/lib/staff/positions";
 import {
   validateStaffInput,
   type StaffField,
@@ -121,7 +127,9 @@ export function StaffEditor(props: StaffEditorProps) {
   const router = useRouter();
   const [createRole, setCreateRole] = useState<StaffPageRole>("STAFF");
   const accessRole = props.mode === "edit" ? props.accessRole : createRole;
-  const worksShifts = accessRole === "STAFF";
+  const worksShifts = isRosterRole(accessRole);
+  // A clerk's position is fixed by their access, and there is no lead clerk.
+  const isStaff = accessRole === "STAFF";
   const [form, setForm] = useState<StaffFormInput>(initial);
   const [errors, setErrors] = useState<StaffFieldErrors>({});
   const [formError, setFormError] = useState("");
@@ -140,7 +148,7 @@ export function StaffEditor(props: StaffEditorProps) {
 
   function addMembership() {
     if (!addDepartmentId) return;
-    const title = worksShifts ? (findPosition(form.position)?.code ?? "") : ACCESS_ROLE_LABEL[accessRole];
+    const title = isStaff ? (findPosition(form.position)?.code ?? "") : ACCESS_ROLE_LABEL[accessRole];
     update({ memberships: [...form.memberships, { departmentId: addDepartmentId, title }] });
     setAddDepartmentId("");
   }
@@ -263,7 +271,7 @@ export function StaffEditor(props: StaffEditorProps) {
               </p>
             </div>
           ) : (
-            !worksShifts && (
+            !isStaff && (
               <p className="text-sm text-neutral-600 sm:col-span-2">
                 <span className="font-medium text-neutral-900">{ACCESS_ROLE_LABEL[accessRole]}.</span>{" "}
                 {STAFF_PAGE_ROLE_HINT[accessRole]}
@@ -305,7 +313,7 @@ export function StaffEditor(props: StaffEditorProps) {
               )}
             </div>
           )}
-          {worksShifts && (
+          {isStaff && (
             <div>
               <Label htmlFor="staff-position">Position</Label>
               <Select
@@ -317,7 +325,7 @@ export function StaffEditor(props: StaffEditorProps) {
                 className={errors.position ? "border-accent" : undefined}
               >
                 <option value="">Choose a position</option>
-                {POSITIONS.map((p) => (
+                {POSITIONS.filter((p) => p.label !== CLERK_POSITION).map((p) => (
                   <option key={p.code} value={p.label}>
                     {p.label} ({p.code})
                   </option>
@@ -381,7 +389,7 @@ export function StaffEditor(props: StaffEditorProps) {
             </div>
           )}
         </div>
-        {worksShifts && (
+        {isStaff && (
           <label className="flex items-start gap-3 rounded-lg border border-neutral-200 p-3">
             <input
               type="checkbox"

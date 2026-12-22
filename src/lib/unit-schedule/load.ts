@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { addDaysToKey, hospitalDate, hospitalInstant } from "@/lib/timezone";
 import { TEMPLATE_PRESETS } from "@/lib/staffing/templates";
 import { monthDayKeys } from "./month";
+import { ROSTER_ROLES } from "@/lib/roles/access-role";
 
 /**
  * Everything the unit schedule entry page (`/admin/departments/[id]/schedule`)
@@ -143,7 +144,7 @@ export async function loadUnitSchedule(
     }),
     db.departmentMembership.findMany({
       // A manager or unit clerk is a member for access, not someone to schedule.
-      where: { departmentId, user: { role: "STAFF" } },
+      where: { departmentId, user: { role: { in: ROSTER_ROLES } } },
       select: {
         title: true,
         user: {

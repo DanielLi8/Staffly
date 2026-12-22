@@ -34,7 +34,7 @@ function input(overrides: Partial<StaffFormInput> = {}): StaffFormInput {
 
 describe("canonical positions", () => {
   it("is exactly the captain's list, in order", () => {
-    expect(POSITIONS.map((p) => p.code)).toEqual(["RN", "RPN", "PSW", "CNA", "RT", "MD"]);
+    expect(POSITIONS.map((p) => p.code)).toEqual(["RN", "RPN", "PSW", "CNA", "RT", "MD", "UC"]);
   });
 
   it("every staff position matches the shift role posted for it, and no other", () => {

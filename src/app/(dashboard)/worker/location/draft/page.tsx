@@ -15,9 +15,9 @@ const PATH = "/worker/location/draft";
 
 /**
  * `/worker/location/draft?dept=&month=yyyy-MM` - a unit clerk's read-only look
- * at their unit's draft schedule. It sits under `/worker/location` because that
- * is the only area a clerk may open; nurses can reach the URL too, so the role
- * check here is what keeps a draft private until it is published.
+ * at their unit's draft schedule. Nurses can
+ * reach the URL too, so the role check here is what keeps a draft private from
+ * them until it is published.
  */
 export default async function DraftSchedulePage({ searchParams }: { searchParams: { dept?: string; month?: string } }) {
   const session = await getSession();

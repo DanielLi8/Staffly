@@ -29,6 +29,7 @@ import {
 } from "./decide";
 import { positionMatchesRole } from "@/lib/shifts/role-match";
 import { checkWorkloads, workloadShiftSelect, type WorkloadShift } from "@/lib/shifts/workload";
+import { ROSTER_ROLES } from "@/lib/roles/access-role";
 
 /**
  * How long a freshly posted shift sits before ANY outreach leaves the building.
@@ -152,7 +153,7 @@ export function toCampaignState(campaign: {
 export async function loadTierCandidates(shift: WorkloadShift): Promise<(TierCandidate & OutreachRecipient)[]> {
   const staff = await db.user.findMany({
     // A deactivated account is never called out.
-    where: { role: "STAFF", deactivatedAt: null },
+    where: { role: { in: ROSTER_ROLES }, deactivatedAt: null },
     select: {
       id: true,
       name: true,

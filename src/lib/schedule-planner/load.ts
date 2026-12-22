@@ -4,6 +4,7 @@ import { loadUnitSchedule, type UnitScheduleView } from "@/lib/unit-schedule/loa
 import { planMonths, suggestedFirstMonth } from "./period";
 import type { RotationDay } from "./rotation";
 import type { DraftShift } from "./store";
+import { ROSTER_ROLES } from "@/lib/roles/access-role";
 
 /**
  * Everything the planner page (`/admin/departments/[id]/planner`) renders, as
@@ -86,7 +87,7 @@ export async function loadPlanner(
         })
       : [],
     db.user.findMany({
-      where: { role: "STAFF", deactivatedAt: null, departmentMemberships: { some: { departmentId } } },
+      where: { role: { in: ROSTER_ROLES }, deactivatedAt: null, departmentMemberships: { some: { departmentId } } },
       select: { id: true },
     }),
   ]);

@@ -7,6 +7,7 @@ import { rankBySeniority } from "@/lib/seniority";
 import { findPosition } from "@/lib/staff/positions";
 import { hospitalDateTime } from "@/lib/timezone";
 import { SeniorityUpload } from "@/features/staff/seniority-upload";
+import { ROSTER_ROLES } from "@/lib/roles/access-role";
 
 export const metadata = { title: "Seniority List – Staffly" };
 
@@ -17,7 +18,7 @@ export default async function SeniorityPage() {
 
   const [staff, lastUpload] = await Promise.all([
     db.user.findMany({
-      where: { role: "STAFF", deactivatedAt: null },
+      where: { role: { in: ROSTER_ROLES }, deactivatedAt: null },
       select: { id: true, name: true, position: true, department: true, seniorityHours: true, seniorityRank: true, hireDate: true },
     }),
     db.auditLog.findFirst({

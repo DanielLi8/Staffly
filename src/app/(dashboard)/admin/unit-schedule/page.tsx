@@ -4,6 +4,7 @@ import { actorFromSession, getSession } from "@/lib/auth";
 import { canManageShifts, managedDepartmentWhere } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { getDepartmentIcon } from "@/lib/department-icons";
+import { ROSTER_ROLES } from "@/lib/roles/access-role";
 
 export const metadata = { title: "Unit Schedule – Staffly" };
 
@@ -21,7 +22,7 @@ export default async function UnitScheduleIndexPage() {
       name: true,
       code: true,
       iconKey: true,
-      _count: { select: { memberships: { where: { user: { role: "STAFF" } } } } },
+      _count: { select: { memberships: { where: { user: { role: { in: ROSTER_ROLES } } } } } },
     },
   });
 

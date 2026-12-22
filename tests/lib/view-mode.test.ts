@@ -53,7 +53,7 @@ describe("homeForRole", () => {
   it.each([
     ["ADMIN", "/admin"],
     ["MANAGER", "/admin"],
-    ["UNIT_CLERK", "/worker/location"],
+    ["UNIT_CLERK", "/worker"],
     ["STAFF", "/worker"],
     [undefined, "/worker"],
   ] as const)("%s lands on %s", (role, home) => {
@@ -62,11 +62,11 @@ describe("homeForRole", () => {
 });
 
 describe("routeRedirect", () => {
-  it("keeps a unit clerk on their unit's schedule and profile", () => {
-    for (const path of ["/worker/location", "/profile"]) expect(routeRedirect(path, "UNIT_CLERK", undefined)).toBeNull();
-    for (const path of ["/worker", "/worker/shifts", "/worker/schedule", "/worker/locations", "/admin", "/admin/shifts/1"]) {
-      expect(routeRedirect(path, "UNIT_CLERK", "ADMIN")).toBe("/worker/location");
+  it("gives a unit clerk the same pages as a nurse, and never /admin", () => {
+    for (const path of ["/worker", "/worker/schedule", "/worker/location/draft", "/profile"]) {
+      expect(routeRedirect(path, "UNIT_CLERK", undefined)).toBeNull();
     }
+    for (const path of ["/admin", "/admin/shifts/1"]) expect(routeRedirect(path, "UNIT_CLERK", "ADMIN")).toBe("/worker");
   });
 
   it("lets a manager into /admin, whatever the view cookie says, and out of the nurses' pages", () => {

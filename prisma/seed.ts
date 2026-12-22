@@ -103,6 +103,7 @@ async function main() {
       email: "clerk@staffly.com",
       password: workerPassword,
       role: Role.UNIT_CLERK,
+      position: "Unit Clerk",
       department: "Emergency",
       hospitalId: hospital.id,
       departmentMemberships: { create: { departmentId: deptER.id, title: "Unit clerk" } },

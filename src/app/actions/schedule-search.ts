@@ -3,6 +3,7 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireAuth } from "@/lib/auth";
+import { ROSTER_ROLES } from "@/lib/roles/access-role";
 
 export type ScheduleSearchScope = "staff" | "department";
 
@@ -77,7 +78,7 @@ export async function searchScheduleTargets(
   if (q.length < 2) return [];
 
   if (scope === "staff") {
-    return fetchStaffResults({ role: "STAFF", name: { contains: q, mode: "insensitive" } }, RESULT_LIMIT);
+    return fetchStaffResults({ role: { in: ROSTER_ROLES }, name: { contains: q, mode: "insensitive" } }, RESULT_LIMIT);
   }
 
   return fetchDepartmentResults({
@@ -98,7 +99,7 @@ export async function getDefaultScheduleTargets(scope: ScheduleSearchScope): Pro
   await requireAuth("ADMIN");
 
   if (scope === "staff") {
-    return fetchStaffResults({ role: "STAFF" }, STAFF_DEFAULT_LIMIT);
+    return fetchStaffResults({ role: { in: ROSTER_ROLES } }, STAFF_DEFAULT_LIMIT);
   }
 
   return fetchDepartmentResults({});

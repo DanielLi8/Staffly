@@ -32,6 +32,7 @@ import {
 } from "./fill";
 import { planDayKeys, planPeriod, planPeriodLabel, validatePlanPeriod, type PlanPeriod } from "./period";
 import { validateRotation, type RotationPattern } from "./rotation";
+import { ROSTER_ROLES, isRosterRole } from "@/lib/roles/access-role";
 
 type Tx = Prisma.TransactionClient;
 
@@ -187,7 +188,7 @@ async function loadPeople(
       availability: availability.filter((a) => a.userId === u.id),
       notSchedulable: u.deactivatedAt
         ? "Account is deactivated"
-        : u.role !== "STAFF" || !departmentIds.includes(unit.id)
+        : !isRosterRole(u.role) || !departmentIds.includes(unit.id)
           ? `Not on the ${unit.name} roster`
           : null,
     });
@@ -290,7 +291,7 @@ export async function saveRotation(actorId: string, input: SaveRotationInput, no
     const user = await tx.user.findFirst({
       where: {
         id: input.userId,
-        role: "STAFF",
+        role: { in: ROSTER_ROLES },
         deactivatedAt: null,
         departmentMemberships: { some: { departmentId: unit.id } },
       },

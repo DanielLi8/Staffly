@@ -27,6 +27,7 @@ import { addDaysToKey, hospitalDate, hospitalInstant } from "@/lib/timezone";
 import { formatDayKey } from "@/lib/staffing/audit";
 import { endsNextDay, formatTemplateRange, MINUTES_PER_DAY, templateDisplayName } from "@/lib/staffing/templates";
 import { isDayKey } from "@/lib/staffing/targets";
+import { isRosterRole } from "@/lib/roles/access-role";
 
 /** `ShiftActivity.action` for a shift entered from the unit schedule grid. */
 export const UNIT_SCHEDULE_ENTERED_ACTION = "UNIT_SCHEDULE_ENTERED";
@@ -153,7 +154,7 @@ export async function placeUnitShift(actorId: string, input: PlaceInput, now = n
       return fail("NOT_MEMBER", `${person.name}'s account is deactivated, so they can't be scheduled.`);
     }
     const departmentIds = person.departmentMemberships.map((m) => m.departmentId);
-    if (person.role !== "STAFF" || !departmentIds.includes(department.id)) {
+    if (!isRosterRole(person.role) || !departmentIds.includes(department.id)) {
       return fail("NOT_MEMBER", `${person.name} isn't on the ${department.name} roster.`);
     }
 

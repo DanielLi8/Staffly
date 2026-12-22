@@ -36,16 +36,21 @@ test("a manager works in their own unit and is kept out of the schedulers' pages
   }
 });
 
-test("a unit clerk only sees their unit's schedule, read-only", async ({ browser }) => {
+test("a unit clerk has their own schedule, and only looks at the unit's", async ({ browser }) => {
   test.setTimeout(120_000);
-  const page = await signIn(browser, "Staff", "clerk@staffly.com", "worker123", "/worker/location");
+  const page = await signIn(browser, "Staff", "clerk@staffly.com", "worker123", "/worker");
+  await page.goto("/worker/schedule");
+  await page.getByRole("button", { name: /New Request/ }).click();
+  await expect(page.getByText("Shift Giveaway")).toBeVisible();
+
+  await page.goto("/worker/location");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Emergency/);
   await expect(page.getByText("Read-only", { exact: true })).toBeVisible();
   await expect(page.getByRole("main").locator('a[href*="/shifts/"]')).toHaveCount(0);
-  await expect(page.getByRole("main").getByText("Grace Adebayo")).toHaveCount(0);
-  for (const path of ["/admin", "/worker", "/worker/shifts", "/worker/schedule"]) {
+  await expect(page.getByRole("main").getByText("Grace Adebayo").first()).toBeVisible();
+  for (const path of ["/admin", "/admin/unit-schedule"]) {
     await page.goto(path);
-    await expect(page).toHaveURL(/\/worker\/location$/);
+    await expect(page).toHaveURL(/\/worker$/);
   }
 });
 
@@ -73,7 +78,8 @@ test("a manager drafts their unit's schedule, a clerk can only look, and a nurse
   await cell.click();
   await expect(cell).toHaveAccessibleName(/: D,/);
 
-  const clerk = await signIn(browser, "Staff", "clerk@staffly.com", "worker123", "/worker/location");
+  const clerk = await signIn(browser, "Staff", "clerk@staffly.com", "worker123", "/worker");
+  await clerk.goto("/worker/location");
   await clerk.getByRole("link", { name: "Draft schedule" }).click();
   await expect(clerk.getByRole("heading", { name: "Emergency Department draft schedule" })).toBeVisible();
   const main = clerk.getByRole("main");

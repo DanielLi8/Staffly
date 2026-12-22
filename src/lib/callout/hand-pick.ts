@@ -17,6 +17,7 @@ import { db } from "@/lib/db";
 import { dispatchOutreach, loadOutreachShift, NO_TIER } from "@/lib/outreach";
 import { positionMatchesRole } from "@/lib/shifts/role-match";
 import { bidAcceptance } from "@/lib/shifts/bid-window";
+import { ROSTER_ROLES } from "@/lib/roles/access-role";
 
 const HAND_PICKED_ACTION = "CALLOUT_STAFF_ADDED";
 export const MAX_HAND_PICKS = 50;
@@ -59,7 +60,7 @@ async function loadPool(shiftId: string, now: Date) {
   ]);
   const during = { startsAt: { lt: shift.endsAt }, endsAt: { gt: shift.startsAt } };
   const staff = await db.user.findMany({
-    where: { role: "STAFF", deactivatedAt: null, id: { notIn: Array.from(done) } },
+    where: { role: { in: ROSTER_ROLES }, deactivatedAt: null, id: { notIn: Array.from(done) } },
     orderBy: { name: "asc" },
     select: {
       id: true,

@@ -16,6 +16,7 @@ import {
 } from "@/lib/notifications";
 import { revalidatePath } from "next/cache";
 import type { ShiftSwapKind } from "@/features/shift-swap/types";
+import { ROSTER_ROLES, isRosterRole } from "@/lib/roles/access-role";
 
 /**
  * Requester- and target-colleague-side Shift Swap / Giveaway flow. Submitting
@@ -53,7 +54,7 @@ export interface GiveableShift {
 
 /** Step 1: the requester's own upcoming ASSIGNED shifts in the CURRENT pay period. */
 export async function listMyGiveableShifts(): Promise<GiveableShift[]> {
-  const actor = await requireActor("STAFF");
+  const actor = await requireActor(...ROSTER_ROLES);
   const now = new Date();
   const period = payPeriodFor(now);
 
@@ -130,7 +131,7 @@ export interface SwapCandidateEntry {
  * different days never spuriously trips the hour or consecutive-day rule.
  */
 export async function listUnitSwapCandidates(giveShiftId: string): Promise<SwapCandidateEntry[]> {
-  const actor = await requireActor("STAFF");
+  const actor = await requireActor(...ROSTER_ROLES);
   const giveShift = await loadOwnGiveShift(actor.id, giveShiftId);
   if (!giveShift) return [];
 
@@ -193,7 +194,7 @@ export async function listUnitGiveawayCandidates(
   giveShiftId: string,
   search?: string
 ): Promise<GiveawayCandidateEntry[]> {
-  const actor = await requireActor("STAFF");
+  const actor = await requireActor(...ROSTER_ROLES);
   const giveShift = await loadOwnGiveShift(actor.id, giveShiftId);
   if (!giveShift) return [];
 
@@ -210,7 +211,7 @@ export async function listUnitGiveawayCandidates(
   // A deactivated colleague can't pick anything up, nor one in another discipline.
   const myPosition = await loadPosition(actor.id);
   const candidates = memberships.filter(
-    (m) => m.user.role === "STAFF" && !m.user.deactivatedAt && sameDiscipline(m.user.position, myPosition)
+    (m) => isRosterRole(m.user.role) && !m.user.deactivatedAt && sameDiscipline(m.user.position, myPosition)
   );
   const deptShifts = await loadDepartmentShiftsNear(giveShift.departmentId, giveShift.startsAt, actor.id);
 
@@ -262,7 +263,7 @@ export type CreateShiftSwapRequestResult = { ok: true; id: string } | { ok: fals
  * `ShiftSwapRequest` in PENDING_ACCEPT only - no `Shift` row is touched.
  */
 export async function createShiftSwapRequest(rawInput: unknown): Promise<CreateShiftSwapRequestResult> {
-  const actor = await requireActor("STAFF");
+  const actor = await requireActor(...ROSTER_ROLES);
 
   const parsed = createSwapRequestSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -283,7 +284,7 @@ export async function createShiftSwapRequest(rawInput: unknown): Promise<CreateS
     where: { departmentId_userId: { departmentId: giveShift.departmentId, userId: targetUserId } },
   });
   const targetUser = await db.user.findUnique({ where: { id: targetUserId } });
-  if (!targetMembership || !targetUser || targetUser.role !== "STAFF" || targetUser.deactivatedAt) {
+  if (!targetMembership || !targetUser || !isRosterRole(targetUser.role) || targetUser.deactivatedAt) {
     return { ok: false, error: "That person isn't in your unit." };
   }
   const requester = await db.user.findUniqueOrThrow({ where: { id: actor.id }, select: { name: true, position: true } });
@@ -374,7 +375,7 @@ export interface IncomingShiftSwapRequest {
 
 /** Requests currently awaiting the signed-in colleague's Accept/Reject. */
 export async function listIncomingShiftSwapRequests(): Promise<IncomingShiftSwapRequest[]> {
-  const actor = await requireActor("STAFF");
+  const actor = await requireActor(...ROSTER_ROLES);
 
   const requests = await db.shiftSwapRequest.findMany({
     where: { targetUserId: actor.id, status: "PENDING_ACCEPT" },
@@ -433,7 +434,7 @@ async function loadRespondableRequest(requestId: string, actorId: string) {
  * schedule could have changed in the time the request sat unanswered.
  */
 export async function acceptShiftSwapRequest(requestId: string): Promise<RespondToShiftSwapResult> {
-  const actor = await requireActor("STAFF");
+  const actor = await requireActor(...ROSTER_ROLES);
   const { request, error } = await loadRespondableRequest(requestId, actor.id);
   if (!request) return { ok: false, error: error! };
 
@@ -481,7 +482,7 @@ export async function acceptShiftSwapRequest(requestId: string): Promise<Respond
 
 /** The colleague rejects: terminal, no admin involvement needed. */
 export async function rejectShiftSwapRequest(requestId: string): Promise<RespondToShiftSwapResult> {
-  const actor = await requireActor("STAFF");
+  const actor = await requireActor(...ROSTER_ROLES);
   const { request, error } = await loadRespondableRequest(requestId, actor.id);
   if (!request) return { ok: false, error: error! };
 

@@ -24,9 +24,9 @@ describe("manager and unit clerk scope", () => {
     expect(draftViewerDepartmentWhere({ id: "s", role: "STAFF" })).toEqual({ id: "__none__" });
   });
 
-  it("a clerk reads no shifts directly, only their own unit's schedule", () => {
+  it("a clerk reads the same shifts a nurse does, and only their own unit's schedule", () => {
     const clerk = { id: "c", role: "UNIT_CLERK" } as const;
-    expect(shiftReadScope(clerk)).toEqual({ id: "__none__" });
+    expect(shiftReadScope(clerk)).toEqual(shiftReadScope({ id: "c", role: "STAFF" }));
     expect(canViewLocationSchedule(clerk, "ER", ["ER"])).toBe(true);
     expect(canViewLocationSchedule(clerk, "ICU", ["ER"])).toBe(false);
     expect(canViewLocationSchedule(clerk, "ER")).toBe(false);
@@ -62,6 +62,16 @@ describe("validateStaffInput for a manager or clerk", () => {
   it("stores no position, seniority or Team Lead tag", () => {
     const result = validateStaffInput(input, { requireEmail: true, accessRole: "MANAGER" });
     expect(result).toMatchObject({ ok: true, record: { position: null, seniorityRank: null, isTeamLead: false } });
+  });
+
+  it("gives a clerk the Unit Clerk position whatever was sent, with their seniority but no Team Lead tag", () => {
+    const result = validateStaffInput(input, { requireEmail: true, accessRole: "UNIT_CLERK" });
+    expect(result).toMatchObject({ ok: true, record: { position: "Unit Clerk", seniorityRank: 3, isTeamLead: false } });
+  });
+
+  it("refuses the Unit Clerk position on a nurse or aide account", () => {
+    const result = validateStaffInput({ ...input, position: "Unit Clerk" }, { requireEmail: true, accessRole: "STAFF" });
+    expect(result).toEqual({ ok: false, fieldErrors: { position: STAFF_MESSAGES.positionIsClerk } });
   });
 
   it("needs at least one unit, since that is all they can open", () => {

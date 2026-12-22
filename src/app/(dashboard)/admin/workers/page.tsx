@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { ListOrdered, Plus } from "lucide-react";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
-import { STAFF_PAGE_ROLES } from "@/lib/roles/access-role";
+import { STAFF_PAGE_ROLES, ROSTER_ROLES } from "@/lib/roles/access-role";
 import { staffStatus } from "@/lib/staff/accounts";
 import { StaffList } from "@/features/staff/staff-list";
 import { DepartmentList } from "@/features/staff/department-list";
@@ -49,7 +49,7 @@ export default async function AdminStaffPage() {
         code: true,
         wing: true,
         iconKey: true,
-        _count: { select: { memberships: { where: { user: { role: "STAFF" } } } } },
+        _count: { select: { memberships: { where: { user: { role: { in: ROSTER_ROLES } } } } } },
       },
     }),
   ]);

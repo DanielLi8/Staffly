@@ -1,7 +1,7 @@
 import { normalizeRoleLabel } from "@/lib/shifts/role-match";
 
 /**
- * The canonical clinical positions (captain decision 2026-10-15). The ONE list
+ * The canonical positions (captain decision 2026-10-15). The ONE list
  * both sides of position matching pick from: an admin sets `User.position` to a
  * `label` on the Staff page, and the shift form posts the same `label` as
  * `Shift.roleNeeded` (`SHIFT_ROLES` in `src/lib/shifts/roles.ts`). The code
@@ -15,10 +15,17 @@ export const POSITIONS = [
   { code: "CNA", label: "Certified Nursing Assistant" },
   { code: "RT", label: "Respiratory Therapist" },
   { code: "MD", label: "Physician" },
+  { code: "UC", label: "Unit Clerk" },
 ] as const;
 
 export type Position = (typeof POSITIONS)[number];
 export type PositionLabel = Position["label"];
+
+/**
+ * The position of every UNIT_CLERK account, and of nobody else: the access role
+ * and the position always go together, so a STAFF account can't pick it.
+ */
+export const CLERK_POSITION: PositionLabel = "Unit Clerk";
 
 /** The plain names: every value `User.position` and `Shift.roleNeeded` may hold. */
 export const POSITION_LABELS: readonly string[] = POSITIONS.map((p) => p.label);

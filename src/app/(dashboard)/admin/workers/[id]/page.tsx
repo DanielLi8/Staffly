@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, CalendarDays } from "lucide-react";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
-import { ACCESS_ROLE_LABEL, isStaffPageRole } from "@/lib/roles/access-role";
+import { ACCESS_ROLE_LABEL, isStaffPageRole, isRosterRole } from "@/lib/roles/access-role";
 import { staffStatus } from "@/lib/staff/accounts";
 import { isCanonicalPosition } from "@/lib/staff/positions";
 import { formatDateOnly } from "@/lib/staff/validation";
@@ -82,12 +82,12 @@ export default async function StaffMemberPage({ params }: { params: { id: string
               <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-neutral-500">
                 <span className="truncate">{user.email}</span>
                 <StaffStatusPill status={status} />
-                {user.role !== "STAFF" && <span>{ACCESS_ROLE_LABEL[user.role]}</span>}
+                {!isRosterRole(user.role) && <span>{ACCESS_ROLE_LABEL[user.role]}</span>}
                 {user.isTeamLead && <TeamLeadPill />}
               </div>
             </div>
           </div>
-          {user.role === "STAFF" && (
+          {isRosterRole(user.role) && (
             <Link
               href={`/admin/schedule?type=staff&id=${user.id}`}
               className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-md border border-neutral-300 bg-white px-4 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
