@@ -17,6 +17,16 @@ import {
 } from "@/app/actions/shift-swap-approvals";
 import { acceptShiftSwapRequest } from "@/app/actions/shift-swap";
 import { createStaffMember } from "@/app/actions/staff";
+import {
+  discardSchedulePlan,
+  placeDraftShift,
+  publishSchedulePlan,
+  removeDraftShift,
+  saveStaffRotation,
+  startSchedulePlan,
+} from "@/app/actions/schedule-planner";
+import { loadDraftPreview, loadPlanner } from "@/lib/schedule-planner/load";
+import { addMonths } from "@/lib/unit-schedule/month";
 import { recordSickCall } from "@/app/actions/sick-call";
 import { listHandPickCandidates } from "@/lib/callout/hand-pick";
 import { shiftListWhere } from "@/lib/authz";
@@ -69,6 +79,62 @@ async function pendingGiveaway(f: RaceFixtures) {
   });
   return { shift, request, to };
 }
+
+describe("schedule planner", () => {
+  const firstMonth = addMonths(hospitalDate(new Date()).slice(0, 7), 2);
+  const start = (f: RaceFixtures) => startSchedulePlan({ departmentId: f.departmentId, firstMonth, months: 1 });
+  const openPlan = (f: RaceFixtures) => db.schedulePlan.findFirstOrThrow({ where: { departmentId: f.departmentId, status: "DRAFT" } });
+
+  it("a manager builds a draft in their unit only, and a clerk can't build at all", async () => {
+    expect(await as(manager, () => start(mine))).toMatchObject({ ok: true });
+    await expect(as(manager, () => start(other))).rejects.toThrow("FORBIDDEN");
+    expect(await as(other.sarah, () => start(other))).toMatchObject({ ok: true });
+
+    const [myPlan, theirPlan] = [await openPlan(mine), await openPlan(other)];
+    const [worker] = mine.workers;
+    const view = (await loadPlanner(mine.departmentId, undefined))!;
+    const templateId = view.unit.templates[0].id;
+    const cell = { userId: worker.id, date: `${firstMonth}-10`, templateId, replacesId: null, reason: null };
+    const placed = await as(manager, () => placeDraftShift({ departmentId: mine.departmentId, planId: myPlan.id, ...cell }));
+    expect(placed).toMatchObject({ ok: true });
+    if (!placed.ok) return;
+
+    // Naming their own unit with another unit's draft doesn't get a manager in.
+    expect(
+      await as(manager, () => discardSchedulePlan({ departmentId: mine.departmentId, planId: theirPlan.id }))
+    ).toMatchObject({ ok: false });
+
+    const plan = { departmentId: mine.departmentId, planId: myPlan.id };
+    const rotation = { departmentId: mine.departmentId, userId: worker.id, weeks: 1, startsOn: "2026-08-23", days: [], expectedVersion: null };
+    const theirs = { departmentId: other.departmentId, planId: theirPlan.id };
+    for (const attempt of [
+      () => as(clerk, () => start(mine)),
+      () => as(clerk, () => saveStaffRotation(rotation)),
+      () => as(clerk, () => placeDraftShift({ ...plan, ...cell })),
+      () => as(clerk, () => removeDraftShift({ ...plan, id: placed.shift.id })),
+      () => as(clerk, () => discardSchedulePlan(plan)),
+      () => as(clerk, () => publishSchedulePlan(plan)),
+      () => as(manager, () => discardSchedulePlan(theirs)),
+      () => as(manager, () => publishSchedulePlan(theirs)),
+    ])
+      await expect(attempt()).rejects.toThrow("FORBIDDEN");
+    expect(await db.plannedShift.count({ where: { planId: myPlan.id } })).toBe(1);
+
+    const startsAt = new Date(`${firstMonth}-11T12:00:00Z`);
+    await db.availability.create({ data: { userId: worker.id, startsAt, endsAt: hoursLater(startsAt, 8), status: "UNAVAILABLE" } });
+    expect((await loadPlanner(mine.departmentId, undefined))!.unit.availability).toHaveLength(1);
+    const preview = (await loadDraftPreview(mine.departmentId, undefined))!;
+    expect(preview.draft).toHaveLength(1);
+    expect(preview.unit.availability).toEqual([]);
+    expect(preview).not.toHaveProperty("rotations");
+
+    expect(await as(manager, () => discardSchedulePlan(plan))).toMatchObject({ ok: true });
+    expect(await loadDraftPreview(mine.departmentId, undefined)).toBeNull();
+    await db.availability.deleteMany({ where: { userId: worker.id } });
+    await db.schedulePlan.deleteMany({ where: { departmentId: other.departmentId } });
+    await db.auditLog.deleteMany({ where: { targetId: { in: [mine.departmentId, other.departmentId] } } });
+  });
+});
 
 describe("manager", () => {
   it("edits and cancels a shift in their unit, and is refused in another", async () => {

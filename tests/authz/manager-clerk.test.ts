@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Role } from "@prisma/client";
-import { canManageShifts, canViewLocationSchedule, managedDepartmentWhere, shiftReadScope } from "@/lib/authz";
+import { canManageShifts, canViewLocationSchedule, draftViewerDepartmentWhere, managedDepartmentWhere, shiftReadScope } from "@/lib/authz";
 import { portalAccepts } from "@/lib/roles/access-role";
 import { validateStaffInput, STAFF_MESSAGES, type StaffFormInput } from "@/lib/staff/validation";
 
@@ -15,6 +15,13 @@ describe("manager and unit clerk scope", () => {
     expect(managedDepartmentWhere({ id: "m", role: "MANAGER" })).toEqual({ memberships: { some: { userId: "m" } } });
     expect(managedDepartmentWhere({ id: "c", role: "UNIT_CLERK" })).toEqual({ id: "__none__" });
     expect(managedDepartmentWhere({ id: "s", role: "STAFF" })).toEqual({ id: "__none__" });
+  });
+
+  it("a draft schedule opens for a clerk's or manager's own units, never for a nurse", () => {
+    expect(draftViewerDepartmentWhere({ id: "a", role: "ADMIN" })).toEqual({});
+    expect(draftViewerDepartmentWhere({ id: "m", role: "MANAGER" })).toEqual({ memberships: { some: { userId: "m" } } });
+    expect(draftViewerDepartmentWhere({ id: "c", role: "UNIT_CLERK" })).toEqual({ memberships: { some: { userId: "c" } } });
+    expect(draftViewerDepartmentWhere({ id: "s", role: "STAFF" })).toEqual({ id: "__none__" });
   });
 
   it("a clerk reads no shifts directly, only their own unit's schedule", () => {

@@ -9,6 +9,9 @@ import { HamburgerDrawer, type DrawerLink } from "@/components/layout/hamburger-
 import type { Role } from "@/types";
 import { UNIT_CLERK_HOME, type ViewMode } from "@/lib/view-mode";
 
+/** Where a unit clerk looks at a draft schedule. */
+const DRAFT_SCHEDULE = "/worker/location/draft";
+
 interface StafflyHeaderProps {
   userName: string;
   variant: "admin" | "worker";
@@ -49,6 +52,7 @@ const pageTitles: TitleEntry[] = [
   { match: (p) => p.startsWith("/worker/shifts/"), title: "Shift Details" },
   { match: (p) => p.startsWith("/worker/bids") || p.startsWith("/worker/my-bids"), title: "Shift Bids" },
   { match: (p) => p.startsWith("/worker/schedule"), title: "Your Schedule" },
+  { match: (p) => p === DRAFT_SCHEDULE, title: "Draft Schedule" },
   { match: (p) => p.startsWith("/worker/location"), title: "Location Schedule" },
   { match: (p) => p === "/profile", title: "Profile" },
 ];
@@ -63,9 +67,12 @@ const workerMoreLinks: DrawerLink[] = [
   { href: "/worker/location", label: "Location Schedule" },
 ];
 
+const clerkTopLinks: DrawerLink[] = [{ href: DRAFT_SCHEDULE, label: "Draft Schedule" }];
+
 /** Everything a manager can open; the rest of `/admin` is the schedulers'. */
 const managerTopLinks: DrawerLink[] = [
   { href: "/admin/unit-schedule", label: "Unit Schedule" },
+  { href: "/admin/schedule-planner", label: "Schedule Planner" },
   { href: "/admin/shifts", label: "Shifts" },
   { href: "/admin/shift-swaps", label: "Shift Swaps" },
 ];
@@ -85,7 +92,7 @@ export function StafflyHeader({ userName, variant, role, viewMode }: StafflyHead
   const [drawerOpen, setDrawerOpen] = useState(false);
   const isClerk = role === "UNIT_CLERK";
   const homeHref = isClerk ? UNIT_CLERK_HOME : variant === "admin" ? "/admin" : "/worker";
-  const topLinks = variant !== "admin" ? [] : role === "MANAGER" ? managerTopLinks : adminTopLinks;
+  const topLinks = isClerk ? clerkTopLinks : variant !== "admin" ? [] : role === "MANAGER" ? managerTopLinks : adminTopLinks;
   const moreLinks = variant === "admin" || isClerk ? [] : workerMoreLinks;
   const title = pathname === homeHref ? null : pageTitleFor(pathname);
 

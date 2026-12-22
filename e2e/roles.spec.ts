@@ -60,3 +60,36 @@ test("a scheduler hand-picks someone for a callout", async ({ browser }) => {
   await expect(page.getByText(/^Contacted /)).toBeVisible();
   await expect(page.getByText("Staff added to the callout")).toBeVisible();
 });
+
+test("a manager drafts their unit's schedule, a clerk can only look, and a nurse can't open it", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const manager = await signIn(browser, "Admin", "manager@staffly.com", "admin123", "/admin");
+  await manager.goto("/admin/schedule-planner");
+  const units = manager.getByRole("main").getByRole("listitem");
+  await expect(units).toHaveCount(1);
+  await units.getByRole("link").click();
+  await manager.getByRole("button", { name: "Start draft" }).click();
+  const cell = manager.getByRole("button", { name: /^Maria Santos, \w+, \w+ 10:/ });
+  await cell.click();
+  await expect(cell).toHaveAccessibleName(/: D,/);
+
+  const clerk = await signIn(browser, "Staff", "clerk@staffly.com", "worker123", "/worker/location");
+  await clerk.getByRole("link", { name: "Draft schedule" }).click();
+  await expect(clerk.getByRole("heading", { name: "Emergency Department draft schedule" })).toBeVisible();
+  const main = clerk.getByRole("main");
+  await expect(main.getByText(/^Draft, 1 shift\./)).toBeVisible();
+  await expect(main.getByText(/^Maria Santos, \w+, \w+ 10:/)).toHaveCount(1);
+  await expect(main.locator("table").getByRole("button")).toHaveCount(0);
+  await expect(main.getByRole("button", { name: /Publish|Discard/ })).toHaveCount(0);
+  await expect(main.getByText("Not available")).toHaveCount(0);
+
+  const nurse = await signIn(browser, "Staff", "worker1@staffly.com", "worker123", "/worker");
+  await nurse.goto("/worker/location/draft");
+  await expect(nurse).toHaveURL(/\/worker$/);
+
+  await manager.getByRole("button", { name: "Discard draft" }).click();
+  await manager.getByRole("dialog").getByRole("button", { name: "Discard draft" }).click();
+  await expect(manager.getByRole("button", { name: "Start draft" })).toBeVisible();
+  await clerk.reload();
+  await expect(clerk.getByText("No draft right now")).toBeVisible();
+});

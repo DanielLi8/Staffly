@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
-import { getSession } from "@/lib/auth";
+import { actorFromSession, getSession } from "@/lib/auth";
+import { canManageShifts } from "@/lib/authz";
+import { managesDepartment } from "@/lib/authz/managed-departments";
 import { getDepartmentIcon } from "@/lib/department-icons";
 import { loadPlanner } from "@/lib/schedule-planner/load";
 import { SchedulePlanner } from "@/features/schedule-planner/schedule-planner";
@@ -11,6 +13,7 @@ export const metadata = { title: "Schedule Planner – Staffly" };
 /**
  * `/admin/departments/[id]/planner?month=yyyy-MM` - build one unit's upcoming
  * schedule: set rotations, start a draft, fill the gaps, publish.
+ * An ADMIN for any unit, a MANAGER for the units they manage.
  */
 export default async function SchedulePlannerPage({
   params,
@@ -20,7 +23,9 @@ export default async function SchedulePlannerPage({
   searchParams: { month?: string };
 }) {
   const session = await getSession();
-  if (!session || session.user.role !== "ADMIN") redirect("/worker");
+  if (!session || !canManageShifts(session.user.role)) redirect("/");
+  const actor = actorFromSession(session);
+  if (!(await managesDepartment(actor, params.id))) notFound();
 
   const view = await loadPlanner(params.id, searchParams.month);
   if (!view) notFound();
@@ -51,7 +56,7 @@ export default async function SchedulePlannerPage({
           </div>
         </div>
       </div>
-      <SchedulePlanner view={view} />
+      <SchedulePlanner view={view} canEditNeeds={actor.role === "ADMIN"} />
     </div>
   );
 }

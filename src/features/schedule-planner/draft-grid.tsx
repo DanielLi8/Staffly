@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eraser, Loader2, Repeat } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,13 +15,11 @@ import {
 import { setUnitNeed } from "@/app/actions/unit-schedule";
 import type { PlannerView } from "@/lib/schedule-planner/load";
 import { templateWindow } from "@/lib/schedule-planner/fill";
+import { draftNeedRows } from "@/lib/schedule-planner/needs";
 import { planPeriodLabel } from "@/lib/schedule-planner/period";
 import { rotationShifts } from "@/lib/schedule-planner/rotation";
 import type { DraftShift } from "@/lib/schedule-planner/store";
 import { formatDayKey } from "@/lib/staffing/audit";
-import { buildNeedRows } from "@/lib/staffing/needs";
-import { STAFFING_ROLES, STAFFING_ROLE_LABEL } from "@/lib/staffing/roles";
-import { buildTargetBook } from "@/lib/staffing/targets";
 import { activeTemplates, formatTemplateRange, templateDisplayName } from "@/lib/staffing/templates";
 import { CONFLICT_LABELS_ADMIN, shiftAvailabilityConflict } from "@/lib/availability/conflicts";
 import { availabilityByMemberDay, type DayAvailability } from "@/lib/unit-schedule/availability";
@@ -34,11 +31,11 @@ import { AvailabilityTint, BrushChip, CountLegend, GridLegend } from "@/features
 import { UnitMonthTable } from "@/features/unit-schedule/month-table";
 import { NeedEditor, type NeedEditTarget } from "@/features/unit-schedule/need-editor";
 import { ReasonDialog, type ReasonPrompt } from "@/features/unit-schedule/reason-dialog";
+import { CHIP, CHIP_TONE, DraftMonths, plural, ShiftLegend, ShortSummary } from "./draft-parts";
 import type { PlannerNotice } from "./schedule-planner";
 
 const REMOVE = "REMOVE";
 const RETRY = "Something went wrong saving that. Please try again.";
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 const WHO = { ALL: "Everyone", ROTATION: "On a rotation", NONE: "No rotation" } as const;
 type Who = keyof typeof WHO;
@@ -57,6 +54,7 @@ export function DraftGrid({
   notice,
   onNotice,
   onEditRotation,
+  canEditNeeds,
 }: {
   view: PlannerView;
   plan: NonNullable<PlannerView["plan"]>;
@@ -65,6 +63,8 @@ export function DraftGrid({
   notice: PlannerNotice | null;
   onNotice: (notice: PlannerNotice | null) => void;
   onEditRotation: (userId: string) => void;
+  /** False for a manager: only a scheduler changes how many people are needed. */
+  canEditNeeds: boolean;
 }) {
   const router = useRouter();
   const { unit } = view;
@@ -105,28 +105,7 @@ export function DraftGrid({
     return out;
   }, [draft, unit.month]);
 
-  const needRows = useMemo(() => {
-    const position = new Map(unit.members.map((m) => [m.userId, m.position ?? ""]));
-    const planned = draft.flatMap((d) => {
-      const t = templateById.get(d.templateId);
-      if (!t || !d.date.startsWith(unit.month)) return [];
-      return [{ ...templateWindow(d.date, t), status: "ASSIGNED", roleNeeded: position.get(d.userId) ?? "", assignedWorkerId: d.userId }];
-    });
-    return buildNeedRows({
-      dayKeys: unit.dayKeys,
-      templates: active,
-      roles: STAFFING_ROLES,
-      book: buildTargetBook(unit.weekly, unit.overrides),
-      shifts: [...live, ...planned],
-    });
-  }, [draft, live, unit, active, templateById]);
-  const short = STAFFING_ROLES.map((role) => ({
-    role,
-    count: needRows
-      .filter((r) => r.role === role)
-      .flatMap((r) => Array.from(r.cells))
-      .reduce((sum, [day, c]) => sum + (day >= unit.today ? Math.max(0, c.needed - c.scheduled) : 0), 0),
-  })).filter((s) => s.count > 0);
+  const needRows = useMemo(() => draftNeedRows(unit, draft), [unit, draft]);
 
   const declared = useMemo(
     () => unit.availability.map((a) => ({ ...a, startsAt: new Date(a.startsAt), endsAt: new Date(a.endsAt) })),
@@ -251,23 +230,12 @@ export function DraftGrid({
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <nav aria-label="Months in this draft" className="inline-flex rounded-full border border-neutral-200 bg-white p-0.5 shadow-sm">
-          {plan.months.map((m) => (
-            <Link
-              key={m}
-              href={`/admin/departments/${departmentId}/planner?month=${m}`}
-              scroll={false}
-              aria-current={m === unit.month ? "page" : undefined}
-              className={cn(
-                "inline-flex h-10 items-center rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500",
-                m === unit.month ? "bg-primary-700 text-white" : "text-neutral-700 hover:bg-neutral-100"
-              )}
-            >
-              {monthLabel(m)}
-            </Link>
-          ))}
-        </nav>
-        <p className="text-sm text-neutral-600">Draft, {plural(draft.length, "shift")}. Staff can&apos;t see it yet.</p>
+        <DraftMonths
+          months={plan.months}
+          current={unit.month}
+          hrefBase={`/admin/departments/${departmentId}/planner?`}
+        />
+        <p className="text-sm text-neutral-600">Draft, {plural(draft.length, "shift")}. Nurses and aides can&apos;t see it yet.</p>
         <div className="ml-auto flex gap-2">
           <Button variant="outline" onClick={() => setConfirm("DISCARD")}>
             Discard draft
@@ -323,13 +291,7 @@ export function DraftGrid({
             : "Tap a draft shift to take it off."}{" "}
           Tap a name to change their rotation.
         </p>
-        <p className="text-sm font-medium text-neutral-900" aria-live="polite">
-          {short.length
-            ? `${monthLabel(unit.month)} is still short ${short.map((s) => `${s.count} ${STAFFING_ROLE_LABEL[s.role]}`).join(", ")} ${
-                short.length === 1 && short[0].count === 1 ? "shift" : "shifts"
-              }.`
-            : `${monthLabel(unit.month)} has everyone it needs.`}
-        </p>
+        <ShortSummary month={unit.month} today={unit.today} needRows={needRows} />
       </div>
 
       <UnitMonthTable
@@ -339,7 +301,7 @@ export function DraftGrid({
         rows={rows}
         templates={active}
         needRows={needRows}
-        onEditNeed={setNeedEdit}
+        onEditNeed={canEditNeeds ? setNeedEdit : undefined}
         renderName={(member) => (
           <RowName
             member={member}
@@ -379,25 +341,9 @@ export function DraftGrid({
         }}
       />
 
-      <ul className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-neutral-600" aria-label="Shift legend">
-        {(
-          [
-            ["ROTATION", "From their rotation"],
-            ["ADDED", "Added by hand"],
-            ["LIVE", "Already on the live schedule"],
-            ["USUAL", "Usually works, not in this draft"],
-          ] as const
-        ).map(([tone, label]) => (
-          <li key={tone} className="flex items-center gap-1.5">
-            <span className={cn(CHIP, CHIP_TONE[tone])} aria-hidden>
-              D
-            </span>
-            {label}
-          </li>
-        ))}
-      </ul>
+      <ShiftLegend tones={["ROTATION", "ADDED", "LIVE", "USUAL"]} />
       <GridLegend shiftNames={active.map((t) => t.label)} />
-      <CountLegend />
+      <CountLegend editable={canEditNeeds} />
 
       {reasonPrompt && (
         <ReasonDialog
@@ -480,15 +426,6 @@ function RowName({
     </button>
   );
 }
-
-const CHIP =
-  "relative inline-flex min-w-[1.75rem] max-w-full items-center justify-center truncate rounded px-1 text-xs font-bold leading-5";
-const CHIP_TONE = {
-  ROTATION: "bg-primary-100 text-primary-900 ring-1 ring-inset ring-primary-300",
-  ADDED: "bg-primary-700 text-white",
-  LIVE: "bg-neutral-200 text-neutral-700",
-  USUAL: "border border-dashed border-neutral-400 bg-white font-medium leading-[1.125rem] text-neutral-600",
-} as const;
 
 function DraftCell({
   name,

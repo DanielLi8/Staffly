@@ -3,12 +3,15 @@
 /**
  * Schedule planner actions (`/admin/departments/[id]/planner`): save a
  * person's rotation, start / edit / discard the unit's draft, publish it.
- * Bad input and routine races come back typed, never thrown. The DB work is
+ * An ADMIN for any unit, a MANAGER for the units they manage; a unit clerk only
+ * looks (`/worker/location/draft`). Bad input and routine races come back typed, never thrown. The DB work is
  * in `src/lib/schedule-planner/store.ts`.
  */
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireActor } from "@/lib/auth";
+import { SHIFT_MANAGER_ROLES } from "@/lib/authz";
+import { requireManagedDepartment } from "@/lib/authz/managed-departments";
 import { notifyStaffOfPostedSchedule } from "@/lib/notifications";
 import {
   createPlan,
@@ -60,41 +63,46 @@ function revalidatePlanner() {
 }
 
 export async function startSchedulePlan(raw: unknown): Promise<FillResult> {
-  const actor = await requireActor("ADMIN");
+  const actor = await requireActor(...SHIFT_MANAGER_ROLES);
   const parsed = createSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  await requireManagedDepartment(actor, parsed.data.departmentId);
   const result = await createPlan(actor.id, parsed.data);
   if (result.ok) revalidatePlanner();
   return result;
 }
 
 export async function saveStaffRotation(raw: unknown): Promise<FillResult> {
-  const actor = await requireActor("ADMIN");
+  const actor = await requireActor(...SHIFT_MANAGER_ROLES);
   const parsed = rotationSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  await requireManagedDepartment(actor, parsed.data.departmentId);
   const result = await saveRotation(actor.id, parsed.data);
   if (result.ok) revalidatePlanner();
   return result;
 }
 
 export async function placeDraftShift(raw: unknown): Promise<PlacePlannedResult> {
-  await requireActor("ADMIN");
+  const actor = await requireActor(...SHIFT_MANAGER_ROLES);
   const parsed = placeSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, reason: "BLOCKED", message: firstIssue(parsed.error), issues: [] };
+  await requireManagedDepartment(actor, parsed.data.departmentId);
   return placePlannedShift(parsed.data);
 }
 
 export async function removeDraftShift(raw: unknown): Promise<PlanResult> {
-  await requireActor("ADMIN");
+  const actor = await requireActor(...SHIFT_MANAGER_ROLES);
   const parsed = removeSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  await requireManagedDepartment(actor, parsed.data.departmentId);
   return removePlannedShift(parsed.data);
 }
 
 export async function discardSchedulePlan(raw: unknown): Promise<PlanResult> {
-  const actor = await requireActor("ADMIN");
+  const actor = await requireActor(...SHIFT_MANAGER_ROLES);
   const parsed = planSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  await requireManagedDepartment(actor, parsed.data.departmentId);
   const result = await discardPlan(actor.id, parsed.data);
   if (result.ok) revalidatePlanner();
   return result;
@@ -103,9 +111,10 @@ export async function discardSchedulePlan(raw: unknown): Promise<PlanResult> {
 export async function publishSchedulePlan(
   raw: unknown
 ): Promise<{ ok: true; message: string } | { ok: false; message: string; conflicts: PersonDay[] }> {
-  const actor = await requireActor("ADMIN");
+  const actor = await requireActor(...SHIFT_MANAGER_ROLES);
   const parsed = planSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, message: firstIssue(parsed.error), conflicts: [] };
+  await requireManagedDepartment(actor, parsed.data.departmentId);
   const result = await publishPlan(actor.id, parsed.data);
   if (!result.ok) return result;
   await notifyStaffOfPostedSchedule({ schedule: result.period, people: result.notify });
