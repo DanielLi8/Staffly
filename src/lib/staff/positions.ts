@@ -3,10 +3,10 @@ import { normalizeRoleLabel } from "@/lib/shifts/role-match";
 /**
  * The canonical clinical positions (captain decision 2026-10-15). The ONE list
  * both sides of position matching pick from: an admin sets `User.position` to a
- * `label` on the Staff page, and the shift form posts `Shift.roleNeeded` as
- * `roleNeededLabel(...)` ("Registered Nurse (RN)"). `positionMatchesRole`
- * strips the trailing "(RN)", so the two always compare equal for the same
- * position. Add a position here, never as a free-text value somewhere else.
+ * `label` on the Staff page, and the shift form posts the same `label` as
+ * `Shift.roleNeeded` (`SHIFT_ROLES` in `src/lib/shifts/roles.ts`). The code
+ * ("RN") is for display and SMS shrinking only, never part of a stored
+ * value. Add a position here, never as a free-text value somewhere else.
  */
 export const POSITIONS = [
   { code: "RN", label: "Registered Nurse" },
@@ -20,14 +20,7 @@ export const POSITIONS = [
 export type Position = (typeof POSITIONS)[number];
 export type PositionLabel = Position["label"];
 
-/** The `Shift.roleNeeded` spelling of a position, e.g. "Registered Nurse (RN)". */
-export function roleNeededLabel(position: Position): string {
-  return `${position.label} (${position.code})`;
-}
-
-/** Every value the shift form offers (and `createShift` accepts) for `roleNeeded`. */
-export const ROLE_NEEDED_OPTIONS: readonly string[] = POSITIONS.map(roleNeededLabel);
-
+/** The plain names: every value `User.position` and `Shift.roleNeeded` may hold. */
 export const POSITION_LABELS: readonly string[] = POSITIONS.map((p) => p.label);
 
 /** Whether `value` is exactly one of the canonical `User.position` labels. */

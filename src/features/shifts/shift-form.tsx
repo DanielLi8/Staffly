@@ -16,7 +16,7 @@ import {
   formatTimeInput,
 } from "@/lib/shifts/time";
 import { validateShiftTimes, type ShiftFieldErrors } from "@/lib/shifts/validation";
-import { ROLE_NEEDED_OPTIONS } from "@/lib/staff/positions";
+import { SHIFT_ROLES } from "@/lib/shifts/roles";
 
 
 /** Typed into the free-text time fields; also drives the `list` suggestions. */
@@ -148,7 +148,7 @@ export function ShiftForm({ departments }: ShiftFormProps) {
           </Label>
           <Select id="roleNeeded" name="roleNeeded" required className="mt-1.5" error={errors.roleNeeded}>
             <option value="">Select role</option>
-            {ROLE_NEEDED_OPTIONS.map((r) => (
+            {SHIFT_ROLES.map((r) => (
               <option key={r} value={r}>
                 {r}
               </option>

@@ -62,6 +62,19 @@ describe("smsBody - one GSM-7 segment", () => {
     expect(body).toMatch(/Reply YES 7K2M to accept, NO 7K2M to decline, PART 7K2M for partial\.$/);
   });
 
+  it("abbreviates a plain role name too, now that roles carry no '(RN)' suffix", () => {
+    const body = smsBody(
+      shift({
+        roleNeeded: "Registered Nurse",
+        departmentName: "Cardiovascular Intensive Care Unit – Cardiac Surgery Recovery",
+        startsAt: new Date("2026-11-25T15:00:00Z"),
+        endsAt: new Date("2026-11-26T03:00:00Z"),
+      })
+    );
+    expectOneGsmSegment(body);
+    expect(body).toContain(" needs RN, Unit 4B,");
+  });
+
   it("stays one segment with every free-text field long, non-GSM, and an 8-char code", () => {
     const body = smsBody(
       shift({

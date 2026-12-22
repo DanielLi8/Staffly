@@ -4,15 +4,20 @@ import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { Avatar } from "@/components/ui/avatar";
-import { formatCalendarDay, formatShiftRange } from "@/lib/utils";
+import { formatCalendarDay, formatDateTime, formatRelative, formatShiftRange } from "@/lib/utils";
 import { getDepartmentIcon } from "@/lib/department-icons";
 import { shiftCardInclude } from "@/lib/shift-include";
 import { hospitalMonthDay, hospitalTime, hospitalWeekday } from "@/lib/timezone";
 import { cascadeSummary, startsIn, type CascadeState } from "@/lib/callout/queue";
 import { cn } from "@/lib/utils";
 import type { ShiftWithRelations } from "@/types";
+import { SWAP_REASSIGNED_ACTION } from "@/lib/shift-swap/audit";
 
 const OPEN_QUEUE_LIMIT = 20;
+const RECENTLY_ASSIGNED_LIMIT = 6;
+
+/** The activity rows that record a worker being put on a shift. */
+const ASSIGNMENT_ACTIONS = ["WORKER_ASSIGNED", ...Object.values(SWAP_REASSIGNED_ACTION)];
 
 // Outreach state only; a stopped or exhausted callout keeps taking bids, so none
 // of these is an alarm (DESIGN.md "The One Alarm Rule").
@@ -32,7 +37,7 @@ export default async function AdminDashboardPage() {
   const session = await getSession();
   if (!session || session.user.role !== "ADMIN") redirect("/worker/shifts");
 
-  const [pendingSickCalls, openShifts, assignedShifts] = await Promise.all([
+  const [pendingSickCalls, openShifts, recentAssignments] = await Promise.all([
     // A sick call stays here until the admin posts cover or leaves it
     // uncovered, or the shift is over and the question is moot.
     db.sickCall.findMany({
@@ -53,11 +58,16 @@ export default async function AdminDashboardPage() {
         _count: { select: { bids: { where: { status: "PENDING" } } } },
       },
     }),
-    db.shift.findMany({
-      where: { status: "ASSIGNED" },
-      orderBy: { updatedAt: "desc" },
-      take: 6,
-      include: shiftCardInclude,
+    // "Recently assigned" means the assignment is recent, not the shift's last
+    // edit: ordered by the activity that put the current worker on it (an
+    // award or an approved swap/giveaway). `updatedAt` surfaced September
+    // roster rows that merely happened to be written last (QA).
+    db.shiftActivity.findMany({
+      where: { action: { in: ASSIGNMENT_ACTIONS }, shift: { status: "ASSIGNED" } },
+      orderBy: { createdAt: "desc" },
+      distinct: ["shiftId"],
+      take: RECENTLY_ASSIGNED_LIMIT,
+      select: { createdAt: true, shift: { include: shiftCardInclude } },
     }),
   ]);
 
@@ -152,14 +162,18 @@ export default async function AdminDashboardPage() {
             View history
           </Link>
         </div>
-        {assignedShifts.length === 0 ? (
+        {recentAssignments.length === 0 ? (
           <div className="card-base p-12 text-center text-neutral-500 text-sm">
-            No assigned shifts yet.
+            No shifts awarded or swapped yet.
           </div>
         ) : (
           <ul className="card-base divide-y divide-neutral-100 overflow-hidden">
-            {assignedShifts.map((shift) => (
-              <AssignedRow key={shift.id} shift={shift as ShiftWithRelations} />
+            {recentAssignments.map(({ shift, createdAt }) => (
+              <AssignedRow
+                key={shift.id}
+                shift={shift as ShiftWithRelations}
+                assignedAt={createdAt}
+              />
             ))}
           </ul>
         )}
@@ -246,7 +260,7 @@ function OpenShiftRow({ shift, now }: { shift: OpenShift; now: Date }) {
   );
 }
 
-function AssignedRow({ shift }: { shift: ShiftWithRelations }) {
+function AssignedRow({ shift, assignedAt }: { shift: ShiftWithRelations; assignedAt: Date }) {
   const Icon = getDepartmentIcon(shift.department.iconKey);
   return (
     <li>
@@ -264,7 +278,15 @@ function AssignedRow({ shift }: { shift: ShiftWithRelations }) {
           </p>
           <p className="text-xs text-neutral-500 tabular-nums">
             <ShortDay date={shift.startsAt} />,{" "}
-              <span className="whitespace-nowrap">{formatShiftRange(shift.startsAt, shift.endsAt)}</span>
+            <span className="whitespace-nowrap">{formatShiftRange(shift.startsAt, shift.endsAt)}</span>
+          </p>
+          <p className="text-xs text-neutral-500">
+            <span className="sm:hidden">{shift.assignedWorker?.name}, </span>
+            <span className="sm:hidden">assigned</span>
+            <span className="hidden sm:inline">Assigned</span>{" "}
+            <time dateTime={assignedAt.toISOString()} title={formatDateTime(assignedAt)}>
+              {formatRelative(assignedAt)}
+            </time>
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">

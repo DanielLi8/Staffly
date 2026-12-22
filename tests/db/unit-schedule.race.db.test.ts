@@ -171,6 +171,20 @@ describe("placement rules", () => {
     expect(past).toMatchObject({ ok: false, reason: "BLOCKED", issues: ["This shift has already started"] });
   });
 
+  it("refuses a deactivated roster member", async () => {
+    const nurse = f.workers[3];
+    const date = addDaysToKey(today, 40);
+    await db.user.update({ where: { id: nurse.id }, data: { deactivatedAt: new Date() } });
+    try {
+      const r = await as(f.sarah, () => place(nurse.id, date, "D"));
+      expect(r).toMatchObject({ ok: false, reason: "NOT_MEMBER" });
+      expect(r.ok ? "" : r.message).toContain("deactivated");
+      expect(await placedFor(nurse.id, date)).toEqual([]);
+    } finally {
+      await db.user.update({ where: { id: nurse.id }, data: { deactivatedAt: null } });
+    }
+  });
+
   it("is ADMIN-only", async () => {
     await expect(as(f.workers[0], () => place(f.workers[0].id, addDaysToKey(today, 5), "D"))).rejects.toThrow(
       "FORBIDDEN"

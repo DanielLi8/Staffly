@@ -108,7 +108,7 @@ This file is the project's committed home for project-intrinsic agent knowledge:
 ## Staff page: staff records, accounts, departments (`/admin/workers`)
 
 - One page: the staff list (search + Current/Pending/Deactivated filter, the #71 workers table), a person record at `/admin/workers/[id]` (`StaffEditor` + `AccountPanel` in `src/features/staff/`), `/admin/workers/new`, and the department list (`DepartmentList`, add/edit, never delete). Writes: `src/app/actions/staff.ts` and `departments.ts` - **any ADMIN** may do all of it (there is no narrower role; the env allowlist from closed PR #61 was dropped). Typed results, an `AuditLog` row per change in the same transaction (`src/lib/audit.ts`), rules shared with the client in `src/lib/staff/validation.ts` / `src/lib/departments/validation.ts`. Tests: `tests/staff/`, `tests/features/staff-editor.test.tsx`, `tests/db/staff.race.db.test.ts`, `e2e/staff-management.spec.ts`.
-- **Canonical positions** (`src/lib/staff/positions.ts`, captain list RN/RPN/PSW/CNA/RT/MD): `User.position` stores the `label` ("Registered Nurse"), `Shift.roleNeeded` stores `roleNeededLabel` ("Registered Nurse (RN)"), and `createShift` refuses anything else. Never add a position or a shift role as free text anywhere else.
+- **Canonical positions** (`src/lib/staff/positions.ts`, captain list RN/RPN/PSW/CNA/RT/MD): `User.position` and `Shift.roleNeeded` both store the plain `label` ("Registered Nurse"), and `createShift` refuses anything else. Never add a position or a shift role as free text anywhere else.
 - Edits are optimistic: `updateStaffMember` is conditional on the `User.updatedAt` the editor rendered, `updateDepartment` on the values the form opened with; the loser is told who won.
 - **New hires** get `password = null` (status Pending) and a one-time **set-password link** (`src/lib/staff/invite.ts`, public page `/set-password`, action `src/app/actions/invite.ts`). Only a SHA-256 of the token is stored (`User.inviteTokenHash`); 7-day expiry; using, replacing or deactivating clears it. The admin sees the link once (and it is emailed when `RESEND_API_KEY` is set); the Account card can make a new one.
 - **Phone**: an admin can enter or change a number but never verify one. A changed number is saved with `phoneVerifiedAt = null`; the person verifies it by OTP on `/profile`.
@@ -144,9 +144,17 @@ This file is the project's committed home for project-intrinsic agent knowledge:
 - Topic access is `liveTopicAccess` (`src/lib/live/topics.ts`, pure): `admin-*` = ADMIN, `worker-*` = STAFF with shift topics scoped through `shiftListWhere`; anything else fails closed. A worker topic's revision must NEVER include other workers' bids (even an opaque string leaks "someone bid"). Worker/list topics are declared but have no revision source yet (the route 404s them) - add one in `liveRevision` when mounting them.
 - Tests: `tests/authz/live-topics.test.ts`, `tests/live/`, `tests/features/live-refresh.test.tsx`, `tests/db/live-revision.db.test.ts` (real Postgres; `pnpm test:db`, excluded from `pnpm test`, writes to `DATABASE_URL` so only point it at a disposable seeded DB - CI's e2e job runs it), and `e2e/late-bid-live.spec.ts` (the captain's late-bid scenario, incl. a signed inbound-SMS webhook; needs `TWILIO_AUTH_TOKEN` set to any value).
 
+## Wording rules (QA pass)
+
+- A role has ONE name everywhere: the plain one ("Registered Nurse"), the same words `User.position` uses. `SHIFT_ROLES` (= the canonical position labels)/`canonicalRoleLabel`/`roleAbbreviation` in `src/lib/shifts/roles.ts`; `createShift` canonicalizes on write; abbreviations are derived (SMS only), never stored.
+- Swap vs giveaway notification text comes from `src/lib/shift-swap/notification-copy.ts` (pure) - never title a giveaway "Shift Swap".
+- A `NEW_SHIFT` notification is rendered from its shift's live state (`newShiftNotificationView`, `src/lib/new-shift-notification.ts`): once filled/cancelled/over the bell stops offering it. `GET /api/notifications` sends the shift's status and only `assignedToViewer`, never another worker's id.
+- Admin "Recently assigned" is ordered by the assignment's `ShiftActivity` (award or approved swap/giveaway), not `Shift.updatedAt`.
+- Activity-log lines say what really happens: `calloutStartedDetails` only claims a hold when Inngest is configured.
+
 ## Health endpoint
 
-- `GET /api/health` (`src/app/api/health/route.ts`) is the uptime monitor's target: public, no-store, 200 `{"status":"ok"}` / 503 `{"status":"degraded"}`. The per-check breakdown (DB `SELECT 1` capped at 3 s, `VERCEL_REGION` vs `REQUIRED_FUNCTION_REGION`, required-config booleans, short sha) needs `X-Health-Token` = `HEALTH_CHECK_TOKEN`. Policy is pure in `src/lib/health/checks.ts`; the body must stay statuses/booleans only - never an env value or DB error text (`tests/health/` asserts this). Add new production-required config to `configChecks`.
+- `GET /api/health` (`src/app/api/health/route.ts`) is the uptime monitor's target: public, no-store, 200 `{"status":"ok"}` / 503 `{"status":"degraded"}`. The per-check breakdown (DB `SELECT 1` capped at 3 s, `VERCEL_REGION` vs `REQUIRED_FUNCTION_REGION`, required-config booleans, short sha) needs `X-Health-Token` = `HEALTH_CHECK_TOKEN`. Policy is pure in `src/lib/health/checks.ts`; the body must stay statuses/booleans only - never an env value or DB error text (`tests/health/` asserts this). Add new production-required config to `configChecks`. In production the Inngest keys are required, so an EMPTY `INNGEST_SIGNING_KEY`/`INNGEST_EVENT_KEY` on Vercel makes it 503 (and `/api/inngest` 500 with "no signing key found" in the logs) - the 2026-12 "degraded" cause.
 
 ## Server-action validation
 
@@ -166,7 +174,7 @@ This file is the project's committed home for project-intrinsic agent knowledge:
 
 ## Local dev / verification
 
-- `docker-compose up -d` (Postgres), copy `.env.example` → `.env`, `pnpm install`, `pnpm prisma migrate deploy`, `pnpm prisma db seed`. Demo accounts printed by the seed.
+- `docker-compose up -d` (Postgres), copy `.env.example` → `.env`, `pnpm install`, `pnpm prisma migrate deploy`, `pnpm prisma db seed`. Demo accounts printed by the seed. The seed runs `prisma generate` first (`prisma.seed` -> `pnpm run db:seed`; Prisma runs the seed command without a shell, so an `&&` must live in a package script) - a stale or missing client used to fail it with "no exported member PrismaClient".
 - `pnpm build` runs `prisma migrate deploy` first (keeps Vercel deploys migrated). Validate with `pnpm lint`, `pnpm test`, `pnpm build`.
 - Playwright runs against `next dev` (cold routes compile on first hit, hence the raised `timeout`/`expect.timeout` in `playwright.config.ts`) and reuses any server already on its port outside CI, so run it against your own server + DB: `E2E_PORT=<port> TWILIO_AUTH_TOKEN=<any> pnpm test:e2e` with the app's `NEXTAUTH_URL` on that same port (it's also the Twilio signature base URL).
 - CI gates on `pnpm audit --prod --audit-level=high`. Fix order, scoped `pnpm.overrides` convention and the allowlist (`pnpm.auditConfig.ignoreGhsas` + a justification row, enforced by `tests/security/audit-allowlist.test.ts`) are in `docs/dependency-audit.md`. Next is held on 14.2.x; the remaining Next advisories are allowlisted until the 15.5 upgrade.

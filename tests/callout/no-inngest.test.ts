@@ -116,7 +116,7 @@ describe("posting a shift with no Inngest account", () => {
       endsAt: SHIFT_END,
     });
 
-    expect(state.shift.roleNeeded).toBe("Registered Nurse (RN)");
+    expect(state.shift.roleNeeded).toBe("Registered Nurse");
     expect(state.campaign).not.toBeNull();
     expect(state.campaign?.status).toBe("RUNNING");
     expect(state.campaign?.currentTier).toBe(1);
@@ -131,6 +131,14 @@ describe("posting a shift with no Inngest account", () => {
 
     // Nobody outside tier 1 was contacted yet.
     expect(state.attempts.filter((a) => a.tier !== 1)).toEqual([]);
+
+    // The activity log tells the truth: no "held for 60s" right before
+    // "Tier 1 sent", since nothing held it (QA report).
+    const opened = state.activities.find((a) => a.action === "CALLOUT_STARTED");
+    expect(opened?.details).toMatch(/sent right away/);
+    expect(opened?.details).not.toMatch(/held|nobody has been contacted/);
+    const actions = state.activities.map((a) => a.action);
+    expect(actions.indexOf("CALLOUT_STARTED")).toBeLessThan(actions.indexOf("CALLOUT_TIER1_SENT"));
 
     expect(redirectMock).toHaveBeenCalledWith(`/admin/shifts/${state.shift.id}`);
   });

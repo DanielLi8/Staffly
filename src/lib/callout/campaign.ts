@@ -280,6 +280,18 @@ async function lostRace(shiftId: string): Promise<CampaignControlResult> {
 }
 
 /**
+ * The "Callout opened" activity line. It states what really happens next: with
+ * the durable timer the posting delay holds tier 1; without it tier 1 is sent
+ * immediately, and claiming a hold there was the QA-reported lie ("held for
+ * 60s" followed at once by "Tier 1 sent").
+ */
+export function calloutStartedDetails(delayed: boolean): string {
+  return delayed
+    ? `Callout opened. Tier 1 outreach is held for ${TIER1_DISPATCH_DELAY_SECONDS}s; nobody has been contacted yet.`
+    : "Callout opened. Tier 1 outreach is sent right away (no posting delay: the callout timer is not configured).";
+}
+
+/**
  * Start (or re-attach to) the cascade for a freshly posted shift.
  *
  * Tier-1 outreach is NOT sent here. The campaign opens with `tier1DispatchAt`
@@ -315,17 +327,15 @@ export async function startCalloutCampaign(shiftId: string): Promise<{ campaignI
     update: {},
   });
 
-  await logCalloutActivity(
-    shiftId,
-    shift.createdById,
-    "CALLOUT_STARTED",
-    `Callout opened. Tier 1 outreach is held for ${TIER1_DISPATCH_DELAY_SECONDS}s; nobody has been contacted yet.`
-  );
+  // The log must say what will actually happen: without Inngest nothing holds
+  // tier 1, so it goes out in the very next step below.
+  const delayed = isInngestConfigured();
+  await logCalloutActivity(shiftId, shift.createdById, "CALLOUT_STARTED", calloutStartedDetails(delayed));
 
   // Best effort: hands the timer to Inngest when it is configured.
   await sendCalloutEvent("callout/started", { shiftId, campaignId: campaign.id });
 
-  if (!isInngestConfigured()) {
+  if (!delayed) {
     await dispatchOpeningTier(shiftId, { actorId: shift.createdById, automatic: true });
   }
 

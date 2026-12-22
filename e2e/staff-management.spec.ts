@@ -160,7 +160,7 @@ test("deactivating someone reopens their upcoming shift for bidding", async ({ b
   // Give Thomas Nguyen (ER PSW) an upcoming assigned shift: post, bid, award.
   await admin.goto("/admin/shifts/new");
   await admin.selectOption("#departmentId", { label: "Emergency Department (ER)" });
-  await admin.selectOption("#roleNeeded", "Personal Support Worker (PSW)");
+  await admin.selectOption("#roleNeeded", "Personal Support Worker");
   await admin.fill("#unit", "4B");
   await admin.fill("#location", "E2E staff page - deactivation reopens");
   await admin.getByRole("button", { name: "Submit Shift" }).click();

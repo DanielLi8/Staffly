@@ -16,6 +16,8 @@ import { payPeriodHours } from "@/lib/schedule-rules/hours";
 import { calendarDateKey, payPeriodFor, payPeriodLabel } from "@/lib/schedule-rules/pay-period";
 import { PAY_PERIOD_OVERTIME_HOURS } from "@/lib/schedule-rules/policy";
 import { ShiftBlock } from "@/features/schedule/shift-block";
+import { IncomingRequestsPanel } from "@/features/shift-swap/incoming-requests-panel";
+import { listIncomingShiftSwapRequests } from "@/app/actions/shift-swap";
 
 export const metadata = { title: "Staffly Portal – Dashboard" };
 
@@ -67,6 +69,11 @@ export default async function WorkerDashboardPage() {
     db.user.findUnique({ where: { id: workerId }, select: { position: true } }),
   ]);
 
+  // A colleague's swap/giveaway waiting on this worker belongs on their home
+  // page, not only on /worker/schedule (QA). STAFF-only action: an ADMIN
+  // previewing the worker portal has no incoming requests.
+  const incomingRequests = session.user.role === "STAFF" ? await listIncomingShiftSwapRequests() : [];
+
   const openShifts = matchableShifts
     .filter((s) => positionMatchesRole(worker?.position, s.roleNeeded))
     .slice(0, 6);
@@ -85,6 +92,8 @@ export default async function WorkerDashboardPage() {
         <Avatar name={session.user.name} size="lg" />
         <h1 className="page-title text-3xl md:text-4xl">Welcome back, {first}</h1>
       </div>
+
+      <IncomingRequestsPanel requests={incomingRequests} />
 
       <section aria-labelledby="next-shift-heading" className="space-y-3">
         <h2 id="next-shift-heading" className="section-title">

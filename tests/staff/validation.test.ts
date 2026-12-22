@@ -1,10 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
   POSITIONS,
-  ROLE_NEEDED_OPTIONS,
+  POSITION_LABELS,
   findPosition,
   isCanonicalPosition,
-  roleNeededLabel,
 } from "@/lib/staff/positions";
 import { positionMatchesRole } from "@/lib/shifts/role-match";
 import {
@@ -40,8 +39,8 @@ describe("canonical positions", () => {
 
   it("every staff position matches the shift role posted for it, and no other", () => {
     for (const p of POSITIONS) {
-      for (const role of ROLE_NEEDED_OPTIONS) {
-        expect(positionMatchesRole(p.label, role)).toBe(role === roleNeededLabel(p));
+      for (const role of POSITION_LABELS) {
+        expect(positionMatchesRole(p.label, role)).toBe(role === p.label);
       }
     }
   });

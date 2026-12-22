@@ -35,7 +35,7 @@ test("a worker's in-app decline shows on the admin shift page", async ({ browser
   const admin = await signIn(browser, "Admin", ADMIN);
   await admin.goto("/admin/shifts/new");
   await admin.selectOption("#departmentId", { label: "Emergency Department (ER)" });
-  await admin.selectOption("#roleNeeded", "Registered Nurse (RN)");
+  await admin.selectOption("#roleNeeded", "Registered Nurse");
   await admin.fill("#unit", "4B");
   await admin.fill("#location", "E2E decline - Nurse Station 3");
   await admin.getByRole("button", { name: "Submit Shift" }).click();

@@ -10,10 +10,26 @@ export async function GET() {
     where: { userId: session.user.id },
     orderBy: { createdAt: "desc" },
     take: 30,
-    include: { shift: { select: { id: true, title: true } } },
+    include: {
+      shift: { select: { id: true, title: true, status: true, endsAt: true, assignedWorkerId: true } },
+    },
   });
 
-  return NextResponse.json(notifications);
+  // The shift's live state lets the bell stop offering a filled or cancelled
+  // shift (see newShiftNotificationView). Who it went to is reduced to "you or
+  // not" - another worker's id never reaches the client.
+  return NextResponse.json(
+    notifications.map(({ shift, ...n }) => ({
+      ...n,
+      shift: shift && {
+        id: shift.id,
+        title: shift.title,
+        status: shift.status,
+        endsAt: shift.endsAt,
+        assignedToViewer: shift.assignedWorkerId === session.user.id,
+      },
+    }))
+  );
 }
 
 export async function PATCH(req: Request) {

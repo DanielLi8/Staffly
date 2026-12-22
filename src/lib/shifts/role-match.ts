@@ -5,13 +5,10 @@
  * (`src/lib/outreach/accept.ts`) with one definition of "qualified."
  *
  * `Shift.roleNeeded` and `User.position` are both picked from the canonical
- * position list (`src/lib/staff/positions.ts`), but spelled differently and
- * older rows may hold legacy free text: roleNeeded
- * spells out an abbreviation in parentheses ("Registered Nurse (RN)") where
- * position doesn't ("Registered Nurse"). Rather than a hardcoded per-value
- * lookup table, normalization strips that trailing parenthetical plus
- * case/whitespace differences, which resolves the one documented mismatch
- * generally instead of enumerating every pair.
+ * position list (`src/lib/staff/positions.ts`) by plain name ("Registered
+ * Nurse"), but older rows may hold legacy free text, carry a trailing "(RN)",
+ * or differ in case/spacing. Normalization strips those rather than trusting
+ * the two fields to agree byte for byte.
  *
  * A staff member's Lead RN / Team Lead tag (`User.isTeamLead`) never factors
  * into this comparison - it is an orthogonal attribute layered on top of

@@ -120,6 +120,9 @@ describe("posting a shift holds the opening outreach", () => {
     expect(state.attempts).toEqual([]);
     // ...and the tier window has not started either, so nothing can escalate.
     expect(state.campaign?.tier1EnteredAt).toBeNull();
+    // The log says the outreach is being held, which is true here.
+    const opened = state.activities.find((a) => a.action === "CALLOUT_STARTED");
+    expect(opened?.details).toMatch(/held for \d+s; nobody has been contacted yet/);
   });
 
   it("records the deadline in the database, roughly a minute out", async () => {
