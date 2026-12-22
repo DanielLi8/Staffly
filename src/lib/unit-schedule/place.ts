@@ -6,7 +6,7 @@
  * `PLANNING` context - entering a schedule is initial assignment, so overlap,
  * short rest, back-to-back doubles and overtime are all blocked, and a 7th day
  * in a row needs a reason. The check and the insert happen in one transaction
- * that first locks the person's `User` row, so two admins placing the same
+ * that first takes the person's schedule lock and `User` row, so two admins placing the same
  * nurse at once are serialized: the second one's check sees the first one's
  * shift and is refused (with who entered it), instead of both landing.
  *
@@ -22,6 +22,7 @@ import { db } from "@/lib/db";
 import { guardedTransaction, Rollback } from "@/lib/db-guard";
 import { describeShiftConflict } from "@/lib/shifts/conflict";
 import { evaluateAssignment, schedulePolicyFor, type ScheduleIssue } from "@/lib/schedule-rules";
+import { lockSchedules } from "@/lib/shifts/workload";
 import { addDaysToKey, hospitalDate, hospitalInstant } from "@/lib/timezone";
 import { formatDayKey } from "@/lib/staffing/audit";
 import { endsNextDay, formatTemplateRange, MINUTES_PER_DAY, templateDisplayName } from "@/lib/staffing/templates";
@@ -131,6 +132,9 @@ export async function placeUnitShift(actorId: string, input: PlaceInput, now = n
     if (!template) return fail("NOT_FOUND", "That shift type no longer exists for this unit. Reload the page.");
     const department = template.department;
 
+    // The lock every other schedule writer takes (award, swap approval), so
+    // their rest-and-hours check and this one never miss each other.
+    await lockSchedules(tx, [input.userId]);
     if (!(await lockPerson(tx, input.userId))) return fail("NOT_FOUND", "That person no longer exists.");
     const person = await tx.user.findUniqueOrThrow({
       where: { id: input.userId },

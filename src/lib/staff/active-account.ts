@@ -12,7 +12,7 @@ import type { Prisma } from "@prisma/client";
  * this returns false. Without it, an award racing a deactivation could leave a
  * deactivated person holding a future shift.
  *
- * Lock order is User before Shift on every one of those paths, so they can't
+ * Lock order is schedule lock (`lockSchedules`), then User, then Shift on every one of those paths, so they can't
  * deadlock with each other.
  */
 export async function lockActiveAccount(tx: Prisma.TransactionClient, userId: string): Promise<boolean> {
