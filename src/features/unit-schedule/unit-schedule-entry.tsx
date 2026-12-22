@@ -43,7 +43,14 @@ const WEEKDAY_LETTER = ["S", "M", "T", "W", "T", "F", "S"];
  * a placement lands, and the page re-renders from the server after each
  * write to pick up anyone else's changes.
  */
-export function UnitScheduleEntry({ view }: { view: UnitScheduleView }) {
+export function UnitScheduleEntry({
+  view,
+  canEditNeeds = true,
+}: {
+  view: UnitScheduleView;
+  /** False for a manager: only a scheduler changes how many people are needed. */
+  canEditNeeds?: boolean;
+}) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [shifts, setShifts] = useState<UnitShift[]>(() => toShifts(view));
@@ -273,13 +280,13 @@ export function UnitScheduleEntry({ view }: { view: UnitScheduleView }) {
             This month
           </Link>
         )}
-        <Link
+        {canEditNeeds && <Link
           href={`/admin/departments/${view.department.id}/targets`}
           className="ml-auto inline-flex h-10 items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
         >
           <SlidersHorizontal className="h-4 w-4" aria-hidden />
           Usual numbers
-        </Link>
+        </Link>}
       </div>
 
       <div className="card-base space-y-2 p-3 sm:p-4">
@@ -478,7 +485,7 @@ export function UnitScheduleEntry({ view }: { view: UnitScheduleView }) {
                               key={d}
                               cell={cell}
                               label={`${template.label} ${STAFFING_ROLE_LABEL[r.role]} on ${formatDayKey(d)}`}
-                              editable={d >= view.today}
+                              editable={canEditNeeds && d >= view.today}
                               today={d === view.today}
                               onEdit={() =>
                                 setNeedEdit({
@@ -500,7 +507,7 @@ export function UnitScheduleEntry({ view }: { view: UnitScheduleView }) {
         </ScrollAreaX>
       </div>
 
-      <CountLegend />
+      <CountLegend editable={canEditNeeds} />
 
       {reasonPrompt && (
         <ReasonDialog
@@ -705,7 +712,7 @@ function CountCell({
   );
 }
 
-function CountLegend() {
+function CountLegend({ editable }: { editable: boolean }) {
   const swatch =
     "inline-flex h-5 min-w-[2rem] items-center justify-center rounded px-1 text-2xs font-semibold tabular-nums";
   return (
@@ -725,7 +732,7 @@ function CountLegend() {
         </span>
         Needed number changed for that day
       </li>
-      <li>Tap a count to change how many are needed that day.</li>
+      {editable && <li>Tap a count to change how many are needed that day.</li>}
     </ul>
   );
 }

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { ACCESS_ROLE_LABEL, STAFF_PAGE_ROLES, STAFF_PAGE_ROLE_HINT, type StaffPageRole } from "@/lib/roles/access-role";
 import { POSITIONS, findPosition } from "@/lib/staff/positions";
 import {
   validateStaffInput,
@@ -30,6 +31,8 @@ export type StaffEditorProps = {
   | { mode: "create" }
   | {
       mode: "edit";
+      /** Set when the account was added; it can't be changed here. */
+      accessRole: StaffPageRole;
       userId: string;
       /** The record's `updatedAt` when this page rendered: a save only lands if nobody changed it since. */
       expectedUpdatedAt: string;
@@ -88,8 +91,8 @@ function PhoneStatus({
   if (!samePhone(phone, initialPhone)) {
     return (
       <p id={id} className="text-sm text-amber-800">
-        {initialPhone.trim() ? "A changed number" : "A new number"} is saved unverified. Texts and calls start once
-        they verify it on their Profile.
+        {initialPhone.trim() ? "A changed number" : "A new number"} is saved unverified. Texts and calls start once they
+        verify it on their Profile.
       </p>
     );
   }
@@ -114,6 +117,9 @@ function PhoneStatus({
 export function StaffEditor(props: StaffEditorProps) {
   const { departments, initial, mode } = props;
   const router = useRouter();
+  const [createRole, setCreateRole] = useState<StaffPageRole>("STAFF");
+  const accessRole = props.mode === "edit" ? props.accessRole : createRole;
+  const worksShifts = accessRole === "STAFF";
   const [form, setForm] = useState<StaffFormInput>(initial);
   const [errors, setErrors] = useState<StaffFieldErrors>({});
   const [formError, setFormError] = useState("");
@@ -132,7 +138,7 @@ export function StaffEditor(props: StaffEditorProps) {
 
   function addMembership() {
     if (!addDepartmentId) return;
-    const title = findPosition(form.position)?.code ?? "";
+    const title = worksShifts ? (findPosition(form.position)?.code ?? "") : ACCESS_ROLE_LABEL[accessRole];
     update({ memberships: [...form.memberships, { departmentId: addDepartmentId, title }] });
     setAddDepartmentId("");
   }
@@ -149,7 +155,7 @@ export function StaffEditor(props: StaffEditorProps) {
     e.preventDefault();
     setFormError("");
     setSaved(false);
-    const local = validateStaffInput(form, { requireEmail: mode === "create" });
+    const local = validateStaffInput(form, { requireEmail: mode === "create", accessRole });
     if (!local.ok) {
       setErrors(local.fieldErrors);
       setFormError("Fix the highlighted fields.");
@@ -159,7 +165,7 @@ export function StaffEditor(props: StaffEditorProps) {
     startTransition(async () => {
       try {
         if (props.mode === "create") {
-          const result = await createStaffMember(form);
+          const result = await createStaffMember(form, accessRole);
           if (!result.ok) {
             setErrors(result.fieldErrors);
             setFormError(result.formError ?? "Fix the highlighted fields.");
@@ -189,9 +195,7 @@ export function StaffEditor(props: StaffEditorProps) {
           <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden />
           {added.name} was added
         </p>
-        <p className="text-sm text-neutral-600">
-          They can&apos;t sign in until they set a password with this link.
-        </p>
+        <p className="text-sm text-neutral-600">They can&apos;t sign in until they set a password with this link.</p>
         <InviteLinkBox
           url={added.invite.url}
           expiresAt={added.invite.expiresAt}
@@ -225,9 +229,45 @@ export function StaffEditor(props: StaffEditorProps) {
   const invalid = (field: StaffField) => (errors[field] ? true : undefined);
 
   return (
-    <form onSubmit={submit} noValidate className="card-base" aria-label={mode === "create" ? "New staff member" : "Staff record"}>
+    <form
+      onSubmit={submit}
+      noValidate
+      className="card-base"
+      aria-label={mode === "create" ? "New staff member" : "Staff record"}
+    >
       <Section title="Details">
         <div className="grid gap-4 sm:grid-cols-2">
+          {mode === "create" ? (
+            <div className="sm:col-span-2">
+              <Label htmlFor="staff-access">Access</Label>
+              <Select
+                id="staff-access"
+                value={accessRole}
+                onChange={(e) => {
+                  setCreateRole(e.target.value as StaffPageRole);
+                  // Roster titles were filled in for the previous choice.
+                  update({ memberships: [] });
+                }}
+                aria-describedby="staff-access-hint"
+              >
+                {STAFF_PAGE_ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {ACCESS_ROLE_LABEL[r]}
+                  </option>
+                ))}
+              </Select>
+              <p id="staff-access-hint" className="mt-1 text-xs text-neutral-500">
+                {STAFF_PAGE_ROLE_HINT[accessRole]}
+              </p>
+            </div>
+          ) : (
+            !worksShifts && (
+              <p className="text-sm text-neutral-600 sm:col-span-2">
+                <span className="font-medium text-neutral-900">{ACCESS_ROLE_LABEL[accessRole]}.</span>{" "}
+                {STAFF_PAGE_ROLE_HINT[accessRole]}
+              </p>
+            )
+          )}
           <div className="sm:col-span-2">
             <Label htmlFor="staff-name">Full name</Label>
             <Input
@@ -263,30 +303,32 @@ export function StaffEditor(props: StaffEditorProps) {
               )}
             </div>
           )}
-          <div>
-            <Label htmlFor="staff-position">Position</Label>
-            <Select
-              id="staff-position"
-              value={form.position}
-              onChange={(e) => update({ position: e.target.value })}
-              aria-invalid={invalid("position")}
-              aria-describedby={describe("position") ?? (props.legacyPosition ? "staff-position-legacy" : undefined)}
-              className={errors.position ? "border-accent" : undefined}
-            >
-              <option value="">Choose a position</option>
-              {POSITIONS.map((p) => (
-                <option key={p.code} value={p.label}>
-                  {p.label} ({p.code})
-                </option>
-              ))}
-            </Select>
-            <FieldError id="staff-position-error" message={errors.position} />
-            {!errors.position && props.legacyPosition && form.position === "" && (
-              <p id="staff-position-legacy" className="mt-1 text-xs text-amber-800">
-                Saved as &ldquo;{props.legacyPosition}&rdquo;, which isn&apos;t a standard position. Pick one.
-              </p>
-            )}
-          </div>
+          {worksShifts && (
+            <div>
+              <Label htmlFor="staff-position">Position</Label>
+              <Select
+                id="staff-position"
+                value={form.position}
+                onChange={(e) => update({ position: e.target.value })}
+                aria-invalid={invalid("position")}
+                aria-describedby={describe("position") ?? (props.legacyPosition ? "staff-position-legacy" : undefined)}
+                className={errors.position ? "border-accent" : undefined}
+              >
+                <option value="">Choose a position</option>
+                {POSITIONS.map((p) => (
+                  <option key={p.code} value={p.label}>
+                    {p.label} ({p.code})
+                  </option>
+                ))}
+              </Select>
+              <FieldError id="staff-position-error" message={errors.position} />
+              {!errors.position && props.legacyPosition && form.position === "" && (
+                <p id="staff-position-legacy" className="mt-1 text-xs text-amber-800">
+                  Saved as &ldquo;{props.legacyPosition}&rdquo;, which isn&apos;t a standard position. Pick one.
+                </p>
+              )}
+            </div>
+          )}
           <div>
             <Label htmlFor="staff-employee-id">Employee ID (optional)</Label>
             <Input
@@ -313,40 +355,44 @@ export function StaffEditor(props: StaffEditorProps) {
             />
             <FieldError id="staff-hireDate-error" message={errors.hireDate} />
           </div>
-          <div>
-            <Label htmlFor="staff-seniority">Seniority rank (optional)</Label>
-            <Input
-              id="staff-seniority"
-              inputMode="numeric"
-              value={form.seniorityRank}
-              onChange={(e) => update({ seniorityRank: e.target.value })}
-              aria-invalid={invalid("seniorityRank")}
-              aria-describedby={describe("seniorityRank") ?? "staff-seniority-hint"}
-              className={errors.seniorityRank ? "border-accent" : undefined}
-            />
-            {errors.seniorityRank ? (
-              <FieldError id="staff-seniorityRank-error" message={errors.seniorityRank} />
-            ) : (
-              <p id="staff-seniority-hint" className="mt-1 text-xs text-neutral-500">
-                1 is called first. Blank falls back to hire date.
-              </p>
-            )}
-          </div>
+          {worksShifts && (
+            <div>
+              <Label htmlFor="staff-seniority">Seniority rank (optional)</Label>
+              <Input
+                id="staff-seniority"
+                inputMode="numeric"
+                value={form.seniorityRank}
+                onChange={(e) => update({ seniorityRank: e.target.value })}
+                aria-invalid={invalid("seniorityRank")}
+                aria-describedby={describe("seniorityRank") ?? "staff-seniority-hint"}
+                className={errors.seniorityRank ? "border-accent" : undefined}
+              />
+              {errors.seniorityRank ? (
+                <FieldError id="staff-seniorityRank-error" message={errors.seniorityRank} />
+              ) : (
+                <p id="staff-seniority-hint" className="mt-1 text-xs text-neutral-500">
+                  1 is called first. Blank falls back to hire date.
+                </p>
+              )}
+            </div>
+          )}
         </div>
-        <label className="flex items-start gap-3 rounded-lg border border-neutral-200 p-3">
-          <input
-            type="checkbox"
-            checked={form.isTeamLead}
-            onChange={(e) => update({ isTeamLead: e.target.checked })}
-            className="mt-0.5 h-5 w-5 shrink-0 rounded border-neutral-300 text-primary-700 focus-visible:ring-2 focus-visible:ring-primary-500"
-          />
-          <span>
-            <span className="block text-sm font-medium text-neutral-900">Team Lead</span>
-            <span className="block text-xs text-neutral-500">
-              A Lead RN / Team Lead tag. It never changes which shifts or callouts they get.
+        {worksShifts && (
+          <label className="flex items-start gap-3 rounded-lg border border-neutral-200 p-3">
+            <input
+              type="checkbox"
+              checked={form.isTeamLead}
+              onChange={(e) => update({ isTeamLead: e.target.checked })}
+              className="mt-0.5 h-5 w-5 shrink-0 rounded border-neutral-300 text-primary-700 focus-visible:ring-2 focus-visible:ring-primary-500"
+            />
+            <span>
+              <span className="block text-sm font-medium text-neutral-900">Team Lead</span>
+              <span className="block text-xs text-neutral-500">
+                A Lead RN / Team Lead tag. It never changes which shifts or callouts they get.
+              </span>
             </span>
-          </span>
-        </label>
+          </label>
+        )}
       </Section>
 
       <Section title="Phone" description="Texts and calls go only to a number they have verified themselves.">
@@ -377,7 +423,11 @@ export function StaffEditor(props: StaffEditorProps) {
 
       <Section
         title="Departments"
-        description="Their departments decide who is called first for a shift, whose schedule they appear on, and who they can swap with."
+        description={
+          worksShifts
+            ? "Their departments decide who is called first for a shift, whose schedule they appear on, and who they can swap with."
+            : "The units they can open. They don't appear on these units' schedules."
+        }
       >
         {form.memberships.length === 0 ? (
           <p className="text-sm text-neutral-500">Not in any department yet.</p>

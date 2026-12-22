@@ -4,8 +4,8 @@
  * Unit schedule entry grid actions (`/admin/departments/[id]/schedule`):
  * place a shift, take one off, and set one day's needed number.
  *
- * ADMIN only via `requireActor("ADMIN")` (the merged scheduler + admin role;
- * there is no separate unit manager or clerk role). Bad input and routine
+ * Placing and removing: ADMIN anywhere, a MANAGER in the units they manage.
+ * Needed numbers: ADMIN only, like the staffing targets page. Bad input and routine
  * races come back typed, never thrown (AGENTS.md "Server-action validation").
  * The DB work lives in `src/lib/unit-schedule/place.ts` and, for needed
  * numbers, the staffing targets store.
@@ -13,6 +13,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireActor } from "@/lib/auth";
+import { SHIFT_MANAGER_ROLES } from "@/lib/authz";
+import { requireManagedDepartment } from "@/lib/authz/managed-departments";
 import {
   MAX_REASON_LENGTH,
   placeUnitShift as placeInStore,
@@ -70,7 +72,7 @@ function revalidateSchedules() {
 
 /** Put a roster member on one of the unit's shifts for a day, straight from the grid (no callout). */
 export async function placeUnitShift(raw: unknown): Promise<PlaceResult> {
-  const actor = await requireActor("ADMIN");
+  const actor = await requireActor(...SHIFT_MANAGER_ROLES);
   const parsed = placeSchema.safeParse(raw);
   if (!parsed.success)
     return {
@@ -79,6 +81,7 @@ export async function placeUnitShift(raw: unknown): Promise<PlaceResult> {
       message: firstIssue(parsed.error),
       issues: [],
     };
+  await requireManagedDepartment(actor, parsed.data.departmentId);
   const result = await placeInStore(actor.id, parsed.data);
   if (result.ok) revalidateSchedules();
   return result;
@@ -86,9 +89,10 @@ export async function placeUnitShift(raw: unknown): Promise<PlaceResult> {
 
 /** Take a future assigned shift off the grid (it is cancelled, never deleted). */
 export async function removeUnitShift(raw: unknown): Promise<RemoveResult> {
-  const actor = await requireActor("ADMIN");
+  const actor = await requireActor(...SHIFT_MANAGER_ROLES);
   const parsed = removeSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  await requireManagedDepartment(actor, parsed.data.departmentId);
   const result = await removeInStore(actor.id, parsed.data);
   if (result.ok) revalidateSchedules();
   return result;

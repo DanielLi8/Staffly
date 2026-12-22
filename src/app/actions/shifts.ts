@@ -6,6 +6,8 @@ import { z } from "zod";
 import { Prisma, type Shift, type ShiftStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireAuth } from "@/lib/auth";
+import { SHIFT_MANAGER_ROLES, type Actor } from "@/lib/authz";
+import { managesDepartment, requireManagedDepartment } from "@/lib/authz/managed-departments";
 import { notifyWorkersOfAssignment, notifyWorkerOfCancellation } from "@/lib/notifications";
 import { generateShiftCode } from "@/lib/outreach/codes";
 import { markCampaignFilled, startCalloutCampaign } from "@/lib/callout/campaign";
@@ -92,7 +94,8 @@ async function createShiftWithUniqueCode(
 }
 
 export async function createShift(rawInput: unknown): Promise<CreateShiftFailure> {
-  const session = await requireAuth("ADMIN");
+  const session = await requireAuth(...SHIFT_MANAGER_ROLES);
+  const actor: Actor = { id: session.user.id, role: session.user.role };
 
   const parsed = createShiftSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -113,7 +116,7 @@ export async function createShift(rawInput: unknown): Promise<CreateShiftFailure
   }
 
   const dept = await db.department.findUnique({ where: { id: data.departmentId } });
-  if (!dept) return failure({ departmentId: "Department not found" });
+  if (!dept || !(await managesDepartment(actor, dept.id))) return failure({ departmentId: "Department not found" });
 
   const title = `${dept.name} (${dept.code}) – ${data.roleNeeded}`;
 
@@ -327,7 +330,8 @@ const REVIEW_AND_RETRY = "Review the latest details and try again.";
 export async function editShiftTime(
   rawInput: unknown
 ): Promise<EditShiftTimeFailure | { ok: true }> {
-  const session = await requireAuth("ADMIN");
+  const session = await requireAuth(...SHIFT_MANAGER_ROLES);
+  const actor: Actor = { id: session.user.id, role: session.user.role };
 
   const parsed = editShiftTimeSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -344,6 +348,7 @@ export async function editShiftTime(
 
   const shift = await db.shift.findUnique({ where: { id: data.shiftId } });
   if (!shift) throw new Error("Shift not found");
+  await requireManagedDepartment(actor, shift.departmentId);
 
   const conflict = async (): Promise<EditShiftTimeFailure> => ({
     ok: false,
@@ -400,7 +405,15 @@ export type CancelShiftResult = { ok: true } | { ok: false; error: string };
  * from the row this cancel actually changed.
  */
 export async function cancelShift(shiftId: string, expectedVersion: number): Promise<CancelShiftResult> {
-  const session = await requireAuth("ADMIN");
+  const session = await requireAuth(...SHIFT_MANAGER_ROLES);
+  const actor: Actor = { id: session.user.id, role: session.user.role };
+
+  // An ADMIN manages every unit, so only a manager needs the lookup.
+  if (actor.role !== "ADMIN") {
+    const target = await db.shift.findUnique({ where: { id: shiftId }, select: { departmentId: true } });
+    if (!target) return { ok: false, error: "That shift no longer exists." };
+    await requireManagedDepartment(actor, target.departmentId);
+  }
 
   const outcome = await guardedTransaction<Shift, "STALE">(async (tx) => {
     const won = await tx.shift.updateMany({
@@ -413,7 +426,7 @@ export async function cancelShift(shiftId: string, expectedVersion: number): Pro
         shiftId,
         actorId: session.user.id,
         action: "SHIFT_CANCELLED",
-        details: "Shift was cancelled by admin.",
+        details: actor.role === "MANAGER" ? "Shift was cancelled by manager." : "Shift was cancelled by admin.",
       },
     });
     // A cancelled shift must not keep escalating. The campaign service allows

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { adminRouteRedirect, homeForView, resolveViewMode } from "@/lib/view-mode";
+import { adminRouteRedirect, homeForRole, homeForView, resolveViewMode, routeRedirect } from "@/lib/view-mode";
 
 describe("resolveViewMode", () => {
   it("STAFF always resolves to WORKER, regardless of any cookie value", () => {
@@ -46,5 +46,39 @@ describe("adminRouteRedirect", () => {
   it("blocks an ADMIN whose persisted view is WORKER from /admin/* by direct URL", () => {
     expect(adminRouteRedirect("/admin", "ADMIN", "WORKER")).toBe("/worker");
     expect(adminRouteRedirect("/admin/shifts/123", "ADMIN", "WORKER")).toBe("/worker");
+  });
+});
+
+describe("homeForRole", () => {
+  it.each([
+    ["ADMIN", "/admin"],
+    ["MANAGER", "/admin"],
+    ["UNIT_CLERK", "/worker/location"],
+    ["STAFF", "/worker"],
+    [undefined, "/worker"],
+  ] as const)("%s lands on %s", (role, home) => {
+    expect(homeForRole(role)).toBe(home);
+  });
+});
+
+describe("routeRedirect", () => {
+  it("keeps a unit clerk on their unit's schedule and profile", () => {
+    for (const path of ["/worker/location", "/profile"]) expect(routeRedirect(path, "UNIT_CLERK", undefined)).toBeNull();
+    for (const path of ["/worker", "/worker/shifts", "/worker/schedule", "/worker/locations", "/admin", "/admin/shifts/1"]) {
+      expect(routeRedirect(path, "UNIT_CLERK", "ADMIN")).toBe("/worker/location");
+    }
+  });
+
+  it("lets a manager into /admin, whatever the view cookie says, and out of the nurses' pages", () => {
+    expect(routeRedirect("/admin/shifts", "MANAGER", "WORKER")).toBeNull();
+    expect(routeRedirect("/profile", "MANAGER", undefined)).toBeNull();
+    expect(routeRedirect("/worker/shifts", "MANAGER", undefined)).toBe("/admin");
+  });
+
+  it("leaves STAFF and ADMIN as before", () => {
+    expect(routeRedirect("/admin", "STAFF", "ADMIN")).toBe("/worker");
+    expect(routeRedirect("/worker/shifts", "STAFF", undefined)).toBeNull();
+    expect(routeRedirect("/admin", "ADMIN", "WORKER")).toBe("/worker");
+    expect(routeRedirect("/worker", "ADMIN", undefined)).toBeNull();
   });
 });

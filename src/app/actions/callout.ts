@@ -19,6 +19,7 @@ import {
   stopCampaign,
   type CampaignControlResult,
 } from "@/lib/callout/campaign";
+import { addStaffToCallout, MAX_HAND_PICKS, type HandPickResult } from "@/lib/callout/hand-pick";
 import { describeCampaignConflict } from "@/lib/callout/conflict";
 
 const shiftIdSchema = z.string().min(1);
@@ -77,4 +78,19 @@ export async function stopCallout(rawShiftId: unknown): Promise<CalloutControlRe
   const actor = await requireScheduler();
   const shiftId = shiftIdSchema.parse(rawShiftId);
   return settle(shiftId, await stopCampaign(shiftId, { actorId: actor.id }));
+}
+
+/**
+ * Add specific people, from any unit, to a shift's callout and contact them
+ * now. A scheduler's call only: a MANAGER can post a shift but not pick who is
+ * called for it.
+ */
+export async function addToCallout(rawShiftId: unknown, rawUserIds: unknown): Promise<HandPickResult> {
+  const actor = await requireScheduler();
+  const shiftId = shiftIdSchema.parse(rawShiftId);
+  const userIds = z.array(z.string().min(1)).max(MAX_HAND_PICKS).safeParse(rawUserIds);
+  if (!userIds.success) return { ok: false, error: `Pick up to ${MAX_HAND_PICKS} people at a time.` };
+  const result = await addStaffToCallout(shiftId, userIds.data, actor.id);
+  revalidatePath(`/admin/shifts/${shiftId}`);
+  return result;
 }

@@ -27,7 +27,7 @@ export interface SickCallCardData {
  * decision. While PENDING it offers "Post cover callout" / "Leave uncovered";
  * afterwards it shows what was decided and links to the cover shift.
  */
-export function SickCallCard({ data }: { data: SickCallCardData }) {
+export function SickCallCard({ data, canDecide = true }: { data: SickCallCardData; canDecide?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [acting, setActing] = useState<"cover" | "leave" | null>(null);
@@ -91,7 +91,11 @@ export function SickCallCard({ data }: { data: SickCallCardData }) {
         </div>
       )}
 
-      {data.status === "PENDING" && (
+      {data.status === "PENDING" && !canDecide && (
+        <p className="text-sm text-neutral-800">A staffing scheduler decides whether to post cover.</p>
+      )}
+
+      {data.status === "PENDING" && canDecide && (
         <div className="rounded-lg border border-amber-200 bg-white p-4 space-y-3">
           <p className="text-sm font-semibold text-neutral-900">Does this shift need cover?</p>
           {data.coverWindowLabel ? (

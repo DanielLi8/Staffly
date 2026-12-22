@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
+import { homeForRole } from "@/lib/view-mode";
 
 export default async function RootPage() {
   const session = await getSession();
@@ -8,9 +9,5 @@ export default async function RootPage() {
     redirect("/login");
   }
 
-  if (session.user.role === "ADMIN") {
-    redirect("/admin");
-  }
-
-  redirect("/worker");
+  redirect(homeForRole(session.user.role));
 }

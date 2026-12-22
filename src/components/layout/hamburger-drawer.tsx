@@ -8,6 +8,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { setViewMode } from "@/app/actions/view-mode";
 import { cn } from "@/lib/utils";
 import { useModalPanel } from "@/lib/use-modal-panel";
+import { ACCESS_ROLE_LABEL } from "@/lib/roles/access-role";
 import type { Role } from "@/types";
 import type { ViewMode } from "@/lib/view-mode";
 
@@ -70,7 +71,7 @@ export function HamburgerDrawer({ userName, homeHref, topLinks = [], moreLinks =
                 ? viewMode === "ADMIN"
                   ? "Viewing as Admin"
                   : "Viewing as Worker (preview)"
-                : "Signed in"}
+                : ACCESS_ROLE_LABEL[role]}
             </p>
           </div>
         </div>

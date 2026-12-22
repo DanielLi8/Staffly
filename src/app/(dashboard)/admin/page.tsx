@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronRight, Plus, Thermometer } from "lucide-react";
-import { getSession } from "@/lib/auth";
+import { actorFromSession, getSession } from "@/lib/auth";
+import { canManageShifts, shiftListWhere } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { Avatar } from "@/components/ui/avatar";
@@ -35,12 +36,14 @@ export const metadata = { title: "Staffing Overview – Staffly" };
 
 export default async function AdminDashboardPage() {
   const session = await getSession();
-  if (!session || session.user.role !== "ADMIN") redirect("/worker/shifts");
+  if (!session || !canManageShifts(session.user.role)) redirect("/");
+  const actor = actorFromSession(session);
 
   const [pendingSickCalls, openShifts, recentAssignments] = await Promise.all([
     // A sick call stays here until the admin posts cover or leaves it
     // uncovered, or the shift is over and the question is moot.
-    db.sickCall.findMany({
+    // Covering a sick call is a scheduler's call, so a manager isn't asked.
+    actor.role !== "ADMIN" ? [] : db.sickCall.findMany({
       where: { status: "PENDING", shift: { endsAt: { gt: new Date() } } },
       orderBy: { shift: { startsAt: "asc" } },
       include: {
@@ -49,7 +52,7 @@ export default async function AdminDashboardPage() {
       },
     }),
     db.shift.findMany({
-      where: { status: "OPEN" },
+      where: shiftListWhere(actor, { status: "OPEN" }),
       orderBy: { startsAt: "asc" },
       take: OPEN_QUEUE_LIMIT,
       include: {
@@ -63,7 +66,7 @@ export default async function AdminDashboardPage() {
     // award or an approved swap/giveaway). `updatedAt` surfaced September
     // roster rows that merely happened to be written last (QA).
     db.shiftActivity.findMany({
-      where: { action: { in: ASSIGNMENT_ACTIONS }, shift: { status: "ASSIGNED" } },
+      where: { action: { in: ASSIGNMENT_ACTIONS }, shift: shiftListWhere(actor, { status: "ASSIGNED" }) },
       orderBy: { createdAt: "desc" },
       distinct: ["shiftId"],
       take: RECENTLY_ASSIGNED_LIMIT,

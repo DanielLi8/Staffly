@@ -41,6 +41,7 @@ function renderEdit(
   render(
     <StaffEditor
       mode="edit"
+      accessRole="STAFF"
       userId="u5"
       expectedUpdatedAt={SEEN}
       departments={departments}
@@ -226,9 +227,38 @@ describe("StaffEditor", () => {
       expect.objectContaining({
         email: "jordan.lee@hospital.ca",
         memberships: [{ departmentId: "dept-er", title: "PSW" }],
-      })
+      }),
+      "STAFF"
     );
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it("adds a manager with units and no clinical fields", async () => {
+    createStaffMember.mockResolvedValue({
+      ok: true,
+      id: "new-2",
+      invite: { url: "http://x/set-password?token=abc", expiresAt: new Date("2026-12-27T15:00:00Z"), emailed: false },
+    });
+    render(
+      <StaffEditor
+        mode="create"
+        departments={departments}
+        initial={{ ...initial, name: "", email: "", position: "", memberships: [], primaryDepartmentId: "" }}
+      />
+    );
+    fireEvent.change(screen.getByLabelText("Access"), { target: { value: "MANAGER" } });
+    expect(screen.queryByLabelText("Position")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Elena Rossi" } });
+    fireEvent.change(screen.getByLabelText("Work email"), { target: { value: "elena@hospital.ca" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add staff member" }));
+    expect(await screen.findByText(STAFF_MESSAGES.membershipRequired)).toBeInTheDocument();
+    addDepartment("Emergency Department");
+    fireEvent.click(screen.getByRole("button", { name: "Add staff member" }));
+    expect(await screen.findByText("Elena Rossi was added")).toBeInTheDocument();
+    expect(createStaffMember).toHaveBeenLastCalledWith(
+      expect.objectContaining({ memberships: [{ departmentId: "dept-er", title: "Manager" }] }),
+      "MANAGER"
+    );
   });
 
   it("requires an email and position for a new hire", async () => {

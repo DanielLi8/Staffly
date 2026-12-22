@@ -7,7 +7,7 @@ import { HelpCircle, Home, Menu } from "lucide-react";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { HamburgerDrawer, type DrawerLink } from "@/components/layout/hamburger-drawer";
 import type { Role } from "@/types";
-import type { ViewMode } from "@/lib/view-mode";
+import { UNIT_CLERK_HOME, type ViewMode } from "@/lib/view-mode";
 
 interface StafflyHeaderProps {
   userName: string;
@@ -59,6 +59,13 @@ const workerMoreLinks: DrawerLink[] = [
   { href: "/worker/location", label: "Location Schedule" },
 ];
 
+/** Everything a manager can open; the rest of `/admin` is the schedulers'. */
+const managerTopLinks: DrawerLink[] = [
+  { href: "/admin/unit-schedule", label: "Unit Schedule" },
+  { href: "/admin/shifts", label: "Shifts" },
+  { href: "/admin/shift-swaps", label: "Shift Swaps" },
+];
+
 const adminTopLinks: DrawerLink[] = [
   { href: "/admin/schedule", label: "Schedule" },
   { href: "/admin/unit-schedule", label: "Unit Schedule" },
@@ -70,9 +77,10 @@ const adminTopLinks: DrawerLink[] = [
 export function StafflyHeader({ userName, variant, role, viewMode }: StafflyHeaderProps) {
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const homeHref = variant === "admin" ? "/admin" : "/worker";
-  const topLinks = variant === "admin" ? adminTopLinks : [];
-  const moreLinks = variant === "admin" ? [] : workerMoreLinks;
+  const isClerk = role === "UNIT_CLERK";
+  const homeHref = isClerk ? UNIT_CLERK_HOME : variant === "admin" ? "/admin" : "/worker";
+  const topLinks = variant !== "admin" ? [] : role === "MANAGER" ? managerTopLinks : adminTopLinks;
+  const moreLinks = variant === "admin" || isClerk ? [] : workerMoreLinks;
   const title = pathname === homeHref ? null : pageTitleFor(pathname);
 
   return (

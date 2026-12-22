@@ -42,7 +42,7 @@ describe("newInvite", () => {
 });
 
 describe("inviteUsable", () => {
-  const pending = { role: "STAFF", password: null, deactivatedAt: null, inviteExpiresAt: new Date(NOW.getTime() + DAY) };
+  const pending = { role: "STAFF" as const, password: null, deactivatedAt: null, inviteExpiresAt: new Date(NOW.getTime() + DAY) };
 
   it("is usable only for an active, password-less STAFF account before expiry", () => {
     expect(inviteUsable(pending, NOW)).toBe(true);
@@ -92,7 +92,7 @@ describe("setPasswordWithInvite", () => {
       inviteExpiresAt: { gt: expect.any(Date) },
       password: null,
       deactivatedAt: null,
-      role: "STAFF",
+      role: { in: ["STAFF", "MANAGER", "UNIT_CLERK"] },
     });
     expect(write.data).toMatchObject({ inviteTokenHash: null, inviteExpiresAt: null });
     expect(await bcrypt.compare("correct horse", write.data.password)).toBe(true);

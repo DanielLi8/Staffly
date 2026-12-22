@@ -1,5 +1,4 @@
 import { describe, it, expect } from "vitest";
-import type { Role } from "@prisma/client";
 import type { Actor } from "@/lib/authz";
 import {
   formatLiveTopic,
@@ -11,7 +10,9 @@ import { query, type FakeShift } from "./shift-where-eval";
 
 const admin: Actor = { id: "a1", role: "ADMIN" };
 const staff: Actor = { id: "w1", role: "STAFF" };
-const unknownRole: Actor = { id: "x1", role: "UNIT_CLERK" as Role };
+const unknownRole: Actor = { id: "x1", role: "SOMETHING_ELSE" as Actor["role"] };
+const manager: Actor = { id: "m1", role: "MANAGER" };
+const clerk: Actor = { id: "c1", role: "UNIT_CLERK" };
 
 describe("parseLiveTopic", () => {
   it.each<[string, LiveTopic]>([
@@ -73,6 +74,28 @@ describe("liveTopicAccess - who may follow which topic kind", () => {
         "worker-shift": true,
         "worker-open-shifts": true,
         "worker-bids": true,
+      },
+    ],
+    [
+      "MANAGER",
+      manager,
+      {
+        "admin-shift": true,
+        "admin-shifts": false,
+        "worker-shift": false,
+        "worker-open-shifts": false,
+        "worker-bids": false,
+      },
+    ],
+    [
+      "UNIT_CLERK",
+      clerk,
+      {
+        "admin-shift": false,
+        "admin-shifts": false,
+        "worker-shift": false,
+        "worker-open-shifts": false,
+        "worker-bids": false,
       },
     ],
     [

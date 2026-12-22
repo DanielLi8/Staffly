@@ -16,12 +16,13 @@ import {
   type StaffFormInput,
   type StaffRecord,
 } from "@/lib/staff/validation";
+import { isStaffPageRole, STAFF_PAGE_ROLES } from "@/lib/roles/access-role";
 import { DEACTIVATION_REASONS, splitUpcomingShifts, type UpcomingShift } from "@/lib/staff/accounts";
 import { appBaseUrl, inviteUrl, newInvite } from "@/lib/staff/invite";
 
 /**
  * The Staff page's writes (`/admin/workers`). Any ADMIN may add a staff
- * member, edit their record (position, seniority, phone, Team Lead,
+ * member (a nurse or aide, a manager or a unit clerk), edit their record (position, seniority, phone, Team Lead,
  * department memberships), hand them a set-password link, and deactivate or
  * reactivate them.
  *
@@ -59,6 +60,9 @@ const formSchema = z.object({
   isTeamLead: z.boolean(),
   memberships: z.array(z.object({ departmentId: z.string().min(1), title: z.string() })).max(50),
 });
+
+/** Never ADMIN: a staffing scheduler account can't be created from the Staff page. */
+const accessRoleSchema = z.enum(STAFF_PAGE_ROLES);
 
 const INVALID_REQUEST = {
   ok: false,
@@ -136,12 +140,14 @@ async function emailInvite(to: string, name: string, url: string): Promise<boole
  * one-time set-password link for the admin to hand them (and it is emailed to
  * them when email is configured).
  */
-export async function createStaffMember(raw: unknown): Promise<CreateStaffResult> {
+export async function createStaffMember(raw: unknown, rawAccessRole: unknown = "STAFF"): Promise<CreateStaffResult> {
   const session = await requireAuth("ADMIN");
 
   const parsed = formSchema.safeParse(raw);
-  if (!parsed.success) return INVALID_REQUEST;
-  const validation = validateStaffInput(parsed.data as StaffFormInput, { requireEmail: true });
+  const access = accessRoleSchema.safeParse(rawAccessRole);
+  if (!parsed.success || !access.success) return INVALID_REQUEST;
+  const accessRole = access.data;
+  const validation = validateStaffInput(parsed.data as StaffFormInput, { requireEmail: true, accessRole });
   if (!validation.ok) return { ok: false, fieldErrors: validation.fieldErrors };
   const record = validation.record;
 
@@ -162,7 +168,7 @@ export async function createStaffMember(raw: unknown): Promise<CreateStaffResult
           name: record.name,
           email: record.email!,
           password: null,
-          role: "STAFF",
+          role: accessRole,
           employeeId: record.employeeId,
           position: record.position,
           department,
@@ -189,6 +195,7 @@ export async function createStaffMember(raw: unknown): Promise<CreateStaffResult
         metadata: {
           name: record.name,
           email: record.email,
+          role: accessRole,
           position: record.position,
           departmentIds: record.memberships.map((m) => m.departmentId),
         },
@@ -222,14 +229,14 @@ export async function createStaffInvite(userId: unknown): Promise<CreateInviteRe
   const invite = newInvite(new Date());
   const outcome = await guardedTransaction<{ email: string; name: string }, CreateInviteResult>(async (tx) => {
     const issued = await tx.user.updateMany({
-      where: { id: userId, role: "STAFF", password: null, deactivatedAt: null },
+      where: { id: userId, role: { in: [...STAFF_PAGE_ROLES] }, password: null, deactivatedAt: null },
       data: { inviteTokenHash: invite.tokenHash, inviteExpiresAt: invite.expiresAt },
     });
     const user = await tx.user.findUnique({
       where: { id: userId },
       select: { role: true, email: true, name: true, deactivatedAt: true, hospitalId: true },
     });
-    if (!user || user.role !== "STAFF") throw new Rollback({ ok: false, reason: "NOT_FOUND" });
+    if (!user || !isStaffPageRole(user.role)) throw new Rollback({ ok: false, reason: "NOT_FOUND" });
     if (issued.count !== 1) {
       throw new Rollback({ ok: false, reason: user.deactivatedAt ? "DEACTIVATED" : "HAS_PASSWORD" });
     }
@@ -277,10 +284,6 @@ export async function updateStaffMember(
   if (typeof userId !== "string" || !userId || !parsed.success || !expected || Number.isNaN(expected.getTime())) {
     return INVALID_REQUEST;
   }
-  const validation = validateStaffInput(parsed.data as StaffFormInput, { requireEmail: false });
-  if (!validation.ok) return { ok: false, fieldErrors: validation.fieldErrors };
-  const record = validation.record;
-
   const existing = await db.user.findUnique({
     where: { id: userId },
     select: {
@@ -291,7 +294,11 @@ export async function updateStaffMember(
       departmentMemberships: { select: { departmentId: true, title: true } },
     },
   });
-  if (!existing || existing.role !== "STAFF") return NOT_FOUND;
+  if (!existing || !isStaffPageRole(existing.role)) return NOT_FOUND;
+  // What the record needs depends on the stored access role, never on the client's.
+  const validation = validateStaffInput(parsed.data as StaffFormInput, { requireEmail: false, accessRole: existing.role });
+  if (!validation.ok) return { ok: false, fieldErrors: validation.fieldErrors };
+  const record = validation.record;
   if (existing.updatedAt.getTime() !== expected.getTime()) return staleRecord(userId, expected);
 
   const errors = await checkAgainstOthers(record, userId);
@@ -308,7 +315,7 @@ export async function updateStaffMember(
       // Conditional on the version the editor saw. It also takes the row lock
       // that keeps the membership writes below to one admin at a time.
       const won = await tx.user.updateMany({
-        where: { id: userId, role: "STAFF", updatedAt: expected },
+        where: { id: userId, role: existing.role, updatedAt: expected },
         data: {
           name: record.name,
           employeeId: record.employeeId,
@@ -368,7 +375,7 @@ export async function updateStaffMember(
 /** The losing editor's message: who changed the record since they opened it, when we know. */
 async function staleRecord(userId: string, since: Date): Promise<StaffActionResult> {
   const user = await db.user.findUnique({ where: { id: userId }, select: { role: true } });
-  if (!user || user.role !== "STAFF") return NOT_FOUND;
+  if (!user || !isStaffPageRole(user.role)) return NOT_FOUND;
   const last = await db.auditLog.findFirst({
     where: { targetType: "User", targetId: userId, createdAt: { gte: since } },
     orderBy: { createdAt: "desc" },
@@ -433,7 +440,7 @@ export async function deactivateStaffMember(raw: unknown): Promise<DeactivateSta
     where: { id: userId },
     select: { role: true, hospitalId: true, name: true },
   });
-  if (!target || target.role !== "STAFF") return { ok: false, reason: "NOT_FOUND" };
+  if (!target || !isStaffPageRole(target.role)) return { ok: false, reason: "NOT_FOUND" };
   const admin = await db.user.findUnique({ where: { id: session.user.id }, select: { name: true } });
   const adminName = admin?.name ?? "an admin";
 
@@ -554,7 +561,7 @@ export async function reactivateStaffMember(userId: unknown): Promise<Reactivate
   if (typeof userId !== "string" || !userId) return { ok: false, reason: "NOT_FOUND" };
 
   const target = await db.user.findUnique({ where: { id: userId }, select: { role: true, hospitalId: true } });
-  if (!target || target.role !== "STAFF") return { ok: false, reason: "NOT_FOUND" };
+  if (!target || !isStaffPageRole(target.role)) return { ok: false, reason: "NOT_FOUND" };
 
   const outcome = await guardedTransaction<void, "NOT_DEACTIVATED">(async (tx) => {
     const flipped = await tx.user.updateMany({

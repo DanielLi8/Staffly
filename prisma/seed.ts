@@ -83,6 +83,31 @@ async function main() {
     },
   });
 
+  // One manager and one unit clerk, both for Emergency only: their unit is their
+  // membership, so everything they open is limited to it.
+  await prisma.user.create({
+    data: {
+      name: "Elena Rossi",
+      email: "manager@staffly.com",
+      password: adminPassword,
+      role: Role.MANAGER,
+      department: "Emergency",
+      hospitalId: hospital.id,
+      departmentMemberships: { create: { departmentId: deptER.id, title: "Manager" } },
+    },
+  });
+  await prisma.user.create({
+    data: {
+      name: "Grace Adebayo",
+      email: "clerk@staffly.com",
+      password: workerPassword,
+      role: Role.UNIT_CLERK,
+      department: "Emergency",
+      hospitalId: hospital.id,
+      departmentMemberships: { create: { departmentId: deptER.id, title: "Unit clerk" } },
+    },
+  });
+
   // Realistic hire-date spread; a couple of explicit seniorityRank overrides so
   // later phases can exercise both the rank-set and hireDate ordering paths.
   const workers = await Promise.all([
@@ -566,6 +591,8 @@ async function main() {
   console.log("\nDemo accounts:");
   console.log("  Admin:      admin@staffly.com  / admin123");
   console.log("  Admin:      admin2@staffly.com / admin123");
+  console.log("  Manager:    manager@staffly.com / admin123 (Emergency)");
+  console.log("  Unit clerk: clerk@staffly.com / worker123 (Emergency)");
   console.log("  Staff:      worker1@staffly.com / worker123 (Maria Santos – Emergency RN)");
   console.log("  Staff:      worker2@staffly.com / worker123 (David Kim – ICU RN)");
   console.log("  Staff:      worker3@staffly.com / worker123 (Aisha Patel – Med/Surg RN)");

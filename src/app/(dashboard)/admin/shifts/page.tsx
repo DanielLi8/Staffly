@@ -3,7 +3,8 @@ import { Plus, CalendarClock } from "lucide-react";
 import { ShiftCard } from "@/features/shifts/shift-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { actorFromSession, getSession } from "@/lib/auth";
+import { canManageShifts, shiftListWhere } from "@/lib/authz";
 import { redirect } from "next/navigation";
 import { shiftCardInclude } from "@/lib/shift-include";
 import type { ShiftWithRelations } from "@/types";
@@ -16,7 +17,8 @@ export default async function AdminShiftsPage({
   searchParams: { status?: string };
 }) {
   const session = await getSession();
-  if (!session || session.user.role !== "ADMIN") redirect("/worker/shifts");
+  if (!session || !canManageShifts(session.user.role)) redirect("/");
+  const actor = actorFromSession(session);
 
   const activeStatus = searchParams.status ?? "OPEN";
   const validStatuses = ["OPEN", "ASSIGNED", "SICK_CALL", "CLOSED", "CANCELLED", "all"] as const;
@@ -25,7 +27,10 @@ export default async function AdminShiftsPage({
     : "OPEN";
 
   const shifts = await db.shift.findMany({
-    where: filter !== "all" ? { status: filter as Exclude<(typeof validStatuses)[number], "all"> } : {},
+    where: shiftListWhere(
+      actor,
+      filter !== "all" ? { status: filter as Exclude<(typeof validStatuses)[number], "all"> } : {}
+    ),
     orderBy: { startsAt: "asc" },
     include: shiftCardInclude,
   });

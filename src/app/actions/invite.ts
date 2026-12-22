@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { guardedTransaction, Rollback } from "@/lib/db-guard";
 import { writeAudit } from "@/lib/audit";
+import { STAFF_PAGE_ROLES } from "@/lib/roles/access-role";
 import { hashInviteToken } from "@/lib/staff/invite";
 import { validateNewPassword, type PasswordErrors } from "@/lib/staff/password";
 
@@ -49,7 +50,7 @@ export async function setPasswordWithInvite(raw: unknown): Promise<SetPasswordRe
         inviteExpiresAt: { gt: new Date() },
         password: null,
         deactivatedAt: null,
-        role: "STAFF",
+        role: { in: [...STAFF_PAGE_ROLES] },
       },
       data: { password: passwordHash, inviteTokenHash: null, inviteExpiresAt: null },
     });

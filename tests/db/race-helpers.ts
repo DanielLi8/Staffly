@@ -25,10 +25,10 @@ export function as<T>(user: { id: string; role: Role }, fn: () => Promise<T>): P
   return currentUser.run({ id: user.id, role: user.role }, fn);
 }
 
-async function requireAuth(role?: Role) {
+async function requireAuth(...roles: Role[]) {
   const user = currentUser.getStore();
   if (!user) throw new Error("UNAUTHORIZED");
-  if (role && user.role !== role) throw new Error("FORBIDDEN");
+  if (roles.length > 0 && !roles.includes(user.role)) throw new Error("FORBIDDEN");
   return { user: { ...user, name: null, email: null }, expires: "" };
 }
 
@@ -38,8 +38,8 @@ export const authModuleMock = {
     const user = currentUser.getStore();
     return user ? { user, expires: "" } : null;
   },
-  requireActor: async (role?: Role) => {
-    const session = await requireAuth(role);
+  requireActor: async (...roles: Role[]) => {
+    const session = await requireAuth(...roles);
     return { id: session.user.id, role: session.user.role };
   },
   actorFromSession: (session: { user: { id: string; role: Role } }) => ({

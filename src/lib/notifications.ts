@@ -255,7 +255,7 @@ export async function notifyWorkersOfAssignment(opts: {
  * email is explicitly out of scope here, same as `notifyWorkerOfAvailabilityUpdate`).
  * Three distinct moments, each firing its own notification(s):
  *   1. Request sent -> the target colleague.
- *   2. Request accepted -> the requester, AND every ADMIN (broadcast, reusing
+ *   2. Request accepted -> the requester, AND every ADMIN plus the unit's managers (broadcast, reusing
  *      `notifyAdminsOfAvailabilityChange`'s pattern: a pending swap approval
  *      has no natural single owner the way a bid or cancellation does).
  *   3. Request approved/denied -> both the requester and the colleague.
@@ -283,21 +283,32 @@ export async function notifyRequesterOfShiftSwapAccepted(opts: {
   });
 }
 
-export async function notifyAdminsOfShiftSwapPendingApproval(opts: {
+export async function notifyApproversOfShiftSwap(opts: {
+  /** The unit whose shift is being given up: its managers can approve too. */
+  departmentId: string;
   requesterName: string;
   targetName: string;
   kind: ShiftSwapKind;
   shiftDateLabel: string;
 }): Promise<void> {
   const copy = swapApprovalNeededCopy(opts);
-  const admins = await db.user.findMany({
-    where: { role: "ADMIN" },
+  const approvers = await db.user.findMany({
+    where: {
+      OR: [
+        { role: "ADMIN" },
+        {
+          role: "MANAGER",
+          deactivatedAt: null,
+          departmentMemberships: { some: { departmentId: opts.departmentId } },
+        },
+      ],
+    },
     select: { id: true },
   });
 
   await Promise.allSettled(
-    admins.map((admin) =>
-      db.notification.create({ data: { userId: admin.id, type: "SWAP_APPROVAL_NEEDED", ...copy } })
+    approvers.map((approver) =>
+      db.notification.create({ data: { userId: approver.id, type: "SWAP_APPROVAL_NEEDED", ...copy } })
     )
   );
 }

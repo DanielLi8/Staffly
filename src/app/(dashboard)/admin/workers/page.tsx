@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Plus } from "lucide-react";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { STAFF_PAGE_ROLES } from "@/lib/roles/access-role";
 import { staffStatus } from "@/lib/staff/accounts";
 import { StaffList } from "@/features/staff/staff-list";
 import { DepartmentList } from "@/features/staff/department-list";
@@ -11,7 +12,7 @@ import type { StaffRow } from "@/features/staff/types";
 export const metadata = { title: "Staff – Staffly" };
 
 /**
- * The one Staff page: every STAFF account (search + status filter, each row
+ * The one Staff page: every nurse, aide, manager and unit clerk account (search + status filter, each row
  * opening that person's record at /admin/workers/[id]), Add staff, and the
  * department list.
  */
@@ -21,12 +22,13 @@ export default async function AdminStaffPage() {
 
   const [users, departments] = await Promise.all([
     db.user.findMany({
-      where: { role: "STAFF" },
+      where: { role: { in: [...STAFF_PAGE_ROLES] } },
       orderBy: { name: "asc" },
       select: {
         id: true,
         name: true,
         email: true,
+        role: true,
         employeeId: true,
         position: true,
         isTeamLead: true,
@@ -47,7 +49,7 @@ export default async function AdminStaffPage() {
         code: true,
         wing: true,
         iconKey: true,
-        _count: { select: { memberships: true } },
+        _count: { select: { memberships: { where: { user: { role: "STAFF" } } } } },
       },
     }),
   ]);
@@ -56,6 +58,7 @@ export default async function AdminStaffPage() {
     id: u.id,
     name: u.name,
     email: u.email,
+    role: u.role,
     employeeId: u.employeeId,
     position: u.position,
     isTeamLead: u.isTeamLead,

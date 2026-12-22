@@ -6,14 +6,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Mail, Lock, Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { Role } from "@/types";
+import type { SignInPortal } from "@/lib/roles/access-role";
 
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [portalRole, setPortalRole] = useState<Role>("STAFF");
+  const [portalRole, setPortalRole] = useState<SignInPortal>("STAFF");
   const [remember, setRemember] = useState(false);
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState("");
@@ -139,7 +139,7 @@ const PORTALS = [
  * `prefers-reduced-motion`. Exposed as a radio group: one tab stop, arrow
  * keys move (and select), matching the native radio pattern.
  */
-function PortalToggle({ value, onChange }: { value: Role; onChange: (role: Role) => void }) {
+function PortalToggle({ value, onChange }: { value: SignInPortal; onChange: (portal: SignInPortal) => void }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const activeIndex = PORTALS.findIndex(([v]) => v === value);
 
