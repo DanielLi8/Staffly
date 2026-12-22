@@ -15,7 +15,7 @@ function shift(id: string, isoDate: string, startHour = 7): EligibilityShift {
 
 describe("evaluateReceivingEligibility - pay period hours", () => {
   it("is eligible when total pay-period hours stay at or under 75", () => {
-    // 8 existing 8h shifts (64h) + one more 8h shift = 72h, within the anchor
+    // 8 existing 8h shifts (60 paid h) + one more = 67.5h, within the anchor
     // pay period (Aug 23 - Sep 5).
     const existing = [
       shift("e1", "2026-08-24"),
@@ -32,7 +32,7 @@ describe("evaluateReceivingEligibility - pay period hours", () => {
   });
 
   it("blocks when the pay-period total would exceed 75 hours", () => {
-    // 9 existing 8h shifts (72h) + one more 8h shift = 80h > 75h.
+    // 10 existing 8h shifts (75 paid h) + one more = 82.5h > 75h.
     const existing = [
       shift("e1", "2026-08-23"),
       shift("e2", "2026-08-24"),
@@ -43,6 +43,7 @@ describe("evaluateReceivingEligibility - pay period hours", () => {
       shift("e7", "2026-09-02"),
       shift("e8", "2026-09-03"),
       shift("e9", "2026-09-05"),
+      shift("e10", "2026-08-28"),
     ];
     const result = evaluateReceivingEligibility(shift("new", "2026-08-25"), existing);
     expect(result.eligible).toBe(false);
@@ -53,8 +54,7 @@ describe("evaluateReceivingEligibility - pay period hours", () => {
   });
 
   it("does not treat exactly 75 hours as a violation (strictly greater than)", () => {
-    // 8 existing 8h shifts (64h) + a 3h partial shift + the new 8h shift =
-    // exactly 75h.
+    // Ten 8h shifts at 7.5 paid hours each: exactly 75h.
     const existingFull = [
       shift("e1", "2026-08-24"),
       shift("e2", "2026-08-25"),
@@ -65,12 +65,12 @@ describe("evaluateReceivingEligibility - pay period hours", () => {
       shift("e7", "2026-09-03"),
       shift("e8", "2026-09-04"),
     ];
-    const partial: EligibilityShift = {
-      id: "partial",
+    const ninth: EligibilityShift = {
+      id: "e9",
       startsAt: new Date("2026-08-26T07:00:00-04:00"),
-      endsAt: new Date("2026-08-26T10:00:00-04:00"),
+      endsAt: new Date("2026-08-26T15:00:00-04:00"),
     };
-    const result = evaluateReceivingEligibility(shift("new", "2026-08-30"), [...existingFull, partial]);
+    const result = evaluateReceivingEligibility(shift("new", "2026-08-30"), [...existingFull, ninth]);
     expect(result.eligible).toBe(true);
   });
 

@@ -19,7 +19,7 @@
  * at all) and keeps the rule simple enough to explain in the blocked-reason
  * copy the UI must show verbatim.
  */
-import { consecutiveDayStreak, payPeriodHours, windowHours, type HoursWindow } from "@/lib/schedule-rules/hours";
+import { consecutiveDayStreak, paidHours, payPeriodHours, type HoursWindow } from "@/lib/schedule-rules/hours";
 import { MAX_CONSECUTIVE_DAYS, PAY_PERIOD_OVERTIME_HOURS } from "@/lib/schedule-rules/policy";
 
 export const MAX_PAY_PERIOD_HOURS = PAY_PERIOD_OVERTIME_HOURS;
@@ -56,7 +56,7 @@ export function evaluateReceivingEligibility(
 ): SwapEligibilityResult {
   const relevant = existingShifts.filter((s) => !(newShift.id && s.id === newShift.id));
 
-  const periodHours = payPeriodHours(relevant, newShift.startsAt) + windowHours(newShift);
+  const periodHours = payPeriodHours(relevant, newShift.startsAt) + paidHours(newShift);
 
   if (periodHours > MAX_PAY_PERIOD_HOURS) {
     return {
