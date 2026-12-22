@@ -54,3 +54,13 @@ export function useStaffingAction() {
 
   return { run, pending, toast, dismissToast: () => setToast(null) };
 }
+
+/** Ask before the tab closes while there are unsaved numbers. */
+export function useUnsavedWarning(dirty: boolean) {
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+}
