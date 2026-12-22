@@ -10,8 +10,8 @@ import {
   type StaffingAuditEntry,
   type TemplateTimes,
 } from "./audit";
-import { STAFFING_ROLES, STAFFING_ROLE_LABEL } from "./roles";
-import { buildTargetBook, dayOfWeekOfKey, weeklyTarget } from "./targets";
+import { STAFFING_ROLE_LABEL } from "./roles";
+import { buildTargetBook, dayOfWeekOfKey, effectiveTarget, weeklyTarget } from "./targets";
 import { activeTemplates, templateDisplayName } from "./templates";
 
 /**
@@ -373,67 +373,139 @@ export async function setTargetOverride(actorId: string, input: SetOverrideInput
   });
 }
 
-export async function removeTargetOverride(
+/** One override the admin's page was showing. */
+export interface SeenOverride {
+  templateId: string;
+  date: string;
+  role: StaffingRole;
+  count: number;
+}
+
+interface DateWrite {
+  departmentId: string;
+  dates: string[];
+  /** The overrides the admin saw on the cells being written; anything else is STALE. */
+  expected: SeenOverride[];
+}
+
+export interface SetDateTargetsInput extends DateWrite {
+  /** Each cell gets this number on every date. */
+  cells: { templateId: string; role: StaffingRole; count: number }[];
+  reason: string | null;
+}
+
+const seenKey = (o: SeenOverride) => `${o.templateId}|${o.date}|${o.role}|${o.count}`;
+
+function sameOverrides(a: readonly SeenOverride[], b: readonly SeenOverride[]): boolean {
+  const seen = new Set(b.map(seenKey));
+  return a.length === seen.size && a.every((o) => seen.has(seenKey(o)));
+}
+
+const sortedDates = (dates: readonly string[]) => Array.from(new Set(dates)).sort();
+
+const datesPhrase = (dates: readonly string[]) => (dates.length === 1 ? formatDayKey(dates[0]) : `${dates.length} dates`);
+
+/**
+ * Set several shift x role numbers on several dates in one save. A date whose
+ * usual number already is the new one ends up with no override, as in
+ * `setTargetOverride`. Written in bulk: a month of dates is hundreds of cells.
+ */
+export async function setDateTargets(
   actorId: string,
-  input: { overrideId: string },
+  input: SetDateTargetsInput,
   now = new Date()
 ): Promise<StaffingResult> {
-  return db.$transaction(async (tx) => {
-    const existing = await tx.staffingTargetOverride.findUnique({
-      where: { id: input.overrideId },
-      include: { template: true },
-    });
-    if (!existing || !(await lockDepartment(tx, existing.template.departmentId))) {
-      return fail("STALE", "That override was already removed.");
-    }
-    if (existing.date < todayKey(now)) return fail("PAST_DATE", "Past dates can't be changed.");
-    // Re-read under the lock: a concurrent removal may have won.
-    const still = await tx.staffingTargetOverride.findUnique({ where: { id: existing.id } });
-    if (!still) return fail("STALE", "That override was already removed.");
+  const dates = sortedDates(input.dates);
+  if (dates[0] < todayKey(now)) return fail("PAST_DATE", "Pick today or later dates.");
 
+  return db.$transaction(async (tx) => {
+    if (!(await lockDepartment(tx, input.departmentId))) return fail("NOT_FOUND", "That department no longer exists.");
     const department = await tx.department.findUniqueOrThrow({
-      where: { id: existing.template.departmentId },
+      where: { id: input.departmentId },
       select: { id: true, hospitalId: true },
     });
-    const weekly = await tx.staffingTarget.findUnique({
-      where: {
-        templateId_dayOfWeek_role: {
-          templateId: existing.templateId,
-          dayOfWeek: dayOfWeekOfKey(existing.date),
-          role: existing.role,
-        },
-      },
-    });
-    const usual = weekly?.count ?? 0;
-    await tx.staffingTargetOverride.delete({ where: { id: existing.id } });
-    await audit(tx, actorId, department, {
-      action: "STAFFING_OVERRIDE_REMOVED",
-      metadata: {
-        ...templateRef(existing.template),
-        role: existing.role,
-        date: existing.date,
-        before: still.count,
-        usual,
-        reason: still.reason,
-      },
-    });
-    return {
-      ok: true,
-      message: `${templateDisplayName(existing.template)} ${STAFFING_ROLE_LABEL[existing.role]} on ${formatDayKey(existing.date)} is back to the usual ${usual}.`,
-    };
+    const templateIds = Array.from(new Set(input.cells.map((c) => c.templateId)));
+    const [templates, weekly, onDates] = await Promise.all([
+      tx.shiftTemplate.findMany({ where: { id: { in: templateIds }, departmentId: department.id } }),
+      tx.staffingTarget.findMany({ where: { templateId: { in: templateIds } } }),
+      tx.staffingTargetOverride.findMany({ where: { templateId: { in: templateIds }, date: { in: dates } } }),
+    ]);
+    if (templates.length !== templateIds.length) return fail("NOT_FOUND", "One of those shifts no longer exists.");
+    const templateById = new Map(templates.map((t) => [t.id, t]));
+
+    const written = new Set(input.cells.map((c) => `${c.templateId}|${c.role}`));
+    const existing = onDates.filter((o) => written.has(`${o.templateId}|${o.role}`));
+    if (!sameOverrides(existing, input.expected)) return fail("STALE", STALE_MESSAGE);
+
+    const book = buildTargetBook(weekly, existing);
+    const replaced: string[] = [];
+    const created: Prisma.StaffingTargetOverrideCreateManyInput[] = [];
+    const entries: StaffingAuditEntry[] = [];
+    const changedDates = new Set<string>();
+
+    for (const { templateId, role, count } of input.cells) {
+      const ref = templateRef(templateById.get(templateId)!);
+      const changes = dates.flatMap((date) => {
+        const target = effectiveTarget(book, templateId, date, role);
+        // Only a new reason can change a date that already has this number.
+        const newReason = target.override !== null && input.reason !== null && input.reason !== target.override.reason;
+        return target.count !== count || newReason ? [{ date, target }] : [];
+      });
+      if (changes.length === 0) continue;
+
+      for (const { date, target } of changes) {
+        changedDates.add(date);
+        if (target.override) replaced.push(target.override.id);
+        if (count !== target.usual) created.push({ templateId, date, role, count, reason: input.reason, setById: actorId });
+      }
+      if (changes.length > 1) {
+        entries.push({
+          action: "STAFFING_DATES_SET",
+          metadata: {
+            ...ref,
+            role,
+            dates: changes.map((c) => c.date),
+            before: changes.map((c) => c.target.count),
+            after: count,
+            reason: input.reason,
+          },
+        });
+        continue;
+      }
+      const [{ date, target }] = changes;
+      entries.push(
+        count === target.usual && target.override
+          ? {
+              action: "STAFFING_OVERRIDE_REMOVED",
+              metadata: { ...ref, role, date, before: target.count, usual: target.usual, reason: target.override.reason },
+            }
+          : {
+              action: "STAFFING_OVERRIDE_SET",
+              metadata: {
+                ...ref,
+                role,
+                date,
+                before: target.override?.count ?? null,
+                after: count,
+                usual: target.usual,
+                reason: input.reason,
+              },
+            }
+      );
+    }
+
+    if (entries.length === 0) return fail("NO_CHANGE", "Nothing to save - those are already the numbers.");
+    await tx.staffingTargetOverride.deleteMany({ where: { id: { in: replaced } } });
+    await tx.staffingTargetOverride.createMany({ data: created });
+    for (const entry of entries) await audit(tx, actorId, department, entry);
+    return { ok: true, message: `Saved for ${datesPhrase(Array.from(changedDates))}.` };
   });
 }
 
-/**
- * Holiday shortcut: make every shift and role on `date` use that department's
- * Sunday numbers (there is no Holiday model; this covers statutory holidays).
- */
-export async function applySundayNumbers(
-  actorId: string,
-  input: { departmentId: string; date: string; reason: string | null },
-  now = new Date()
-): Promise<StaffingResult> {
-  if (input.date < todayKey(now)) return fail("PAST_DATE", "Pick today or a later date.");
+/** Put every number on these dates back to the usual week. */
+export async function resetDateTargets(actorId: string, input: DateWrite, now = new Date()): Promise<StaffingResult> {
+  const dates = sortedDates(input.dates);
+  if (dates[0] < todayKey(now)) return fail("PAST_DATE", "Past dates can't be changed.");
 
   return db.$transaction(async (tx) => {
     if (!(await lockDepartment(tx, input.departmentId))) return fail("NOT_FOUND", "That department no longer exists.");
@@ -445,23 +517,33 @@ export async function applySundayNumbers(
       await tx.shiftTemplate.findMany({ where: { departmentId: department.id } }),
       department.shiftPattern
     );
-    const weekly = await tx.staffingTarget.findMany({ where: { templateId: { in: templates.map((t) => t.id) } } });
-    const book = buildTargetBook(weekly, []);
+    const templateById = new Map(templates.map((t) => [t.id, t]));
+    const existing = await tx.staffingTargetOverride.findMany({
+      where: { templateId: { in: templates.map((t) => t.id) }, date: { in: dates } },
+      orderBy: { date: "asc" },
+    });
+    if (!sameOverrides(existing, input.expected)) return fail("STALE", STALE_MESSAGE);
+    if (existing.length === 0) return fail("NO_CHANGE", "Those dates already use the usual numbers.");
 
-    let changed = 0;
-    for (const template of templates) {
-      for (const role of STAFFING_ROLES) {
-        const outcome = await writeDateTarget(tx, actorId, department, template, {
-          date: input.date,
-          role,
-          count: weeklyTarget(book, template.id, "SUN", role),
-          reason: input.reason,
-        });
-        if (outcome !== "UNCHANGED") changed++;
-      }
-    }
-    if (changed === 0) return fail("NO_CHANGE", `${formatDayKey(input.date)} already uses the Sunday numbers.`);
-    return { ok: true, message: `${formatDayKey(input.date)} now uses the Sunday numbers.` };
+    const changedDates = sortedDates(existing.map((o) => o.date));
+    await tx.staffingTargetOverride.deleteMany({ where: { id: { in: existing.map((o) => o.id) } } });
+    await audit(tx, actorId, department, {
+      action: "STAFFING_DATES_RESET",
+      metadata: {
+        dates: changedDates,
+        removed: existing.map((o) => ({
+          ...templateRef(templateById.get(o.templateId)!),
+          role: o.role,
+          date: o.date,
+          before: o.count,
+          reason: o.reason,
+        })),
+      },
+    });
+    return {
+      ok: true,
+      message: `${datesPhrase(changedDates)} ${changedDates.length === 1 ? "is" : "are"} back to the usual numbers.`,
+    };
   });
 }
 

@@ -259,6 +259,9 @@ A month of one unit (`src/features/unit-schedule/`): staff grouped by role down 
 
 The schedule planner uses the same table. Its chips say where a shift came from: pale plum with a ring for a rotation shift, solid plum for one added by hand, grey for one already on the live schedule, dashed for a usual day missing from the draft.
 
+### Date picker calendar and numbers grid
+On the staffing targets page (`src/features/staffing-targets/`). `DateCalendar` picks any set of dates: a tap toggles one, a mouse drag or Shift+click takes a run, a weekday heading or a pill takes all of them in the month. Picked dates are `primary-100` with a `primary-700` ring and check; each cell shows its total and the difference from usual. `NumbersGrid` is shifts down, roles across, one `CountStepper` per number; a number whose days differ shows their range ("4–5") until it is set.
+
 ### Location Schedule grid (signature component)
 Roster rows down the left (sticky staff column), day columns across, one compact "Day 07:00-19:00 / Unit 4B" chip per shift; two shifts in one cell turn the cell amber. Today's column is tinted plum. Open shifts sit in their own row above the roster as dashed clinical-red chips (an unfilled slot is something wrong), and below the roster a scheduled/needed count per shift and role reads short (red tint), covered (green) or over (plum). Times never wrap inside a range ("07:00-15:00" is one unbreakable run). Month view collapses to a per-day count heatmap that links to the day, with open and people-short totals underneath.
 

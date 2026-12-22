@@ -28,11 +28,26 @@ test("an admin builds a two-month draft from rotations and fills a gap", async (
   await page.getByRole("button", { name: /Grace Liu/ }).click();
   const dialog = page.getByRole("dialog", { name: "Grace Liu's rotation" });
   await expect(dialog.getByLabel("Repeats every")).toHaveValue("6");
+  // A built-in template lays out the whole pattern: two weeks of days, two of nights.
+  await dialog.getByRole("group", { name: "Shifts they work, in order" }).getByRole("button", { name: "Night", exact: true }).click();
+  await dialog.getByLabel("Days they work").selectOption({ label: "5 a week, every other weekend" });
+  await dialog.getByRole("button", { name: "Use this template" }).click();
+  await expect(dialog.getByLabel("Repeats every")).toHaveValue("4");
+  await expect(dialog.getByRole("button", { name: "Week 2 Sunday: D" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Week 4 Sunday: N" })).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
   await page.getByRole("button", { name: "Start draft" }).click();
   await expect(page.getByRole("button", { name: "Publish" })).toBeEnabled();
   await expect(page.getByRole("button", { name: /^Grace Liu, .*from rotation/ }).first()).toBeVisible();
+
+  // Opens on two weeks, pages on from there, and has the month as an overview.
+  await expect(page.getByRole("columnheader", { name: /^\w+, \w+ \d+$/ })).toHaveCount(14);
+  await page.getByRole("link", { name: "Next pay period" }).click();
+  await expect(page).toHaveURL(/period=/);
+  await page.goto(page.url().split("?")[0]);
+  await page.getByRole("link", { name: "Month", exact: true }).click();
+  await expect(page).toHaveURL(/month=/);
 
   // Day 10 is well inside the month, so no shift from this month is near it.
   const cell = page.getByRole("button", { name: /^Sofia Romano, \w+, \w+ 10:/ });

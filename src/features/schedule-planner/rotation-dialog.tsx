@@ -10,13 +10,18 @@ import {
   DEFAULT_ROTATION_WEEKS,
   MAX_ROTATION_WEEKS,
   MIN_ROTATION_WEEKS,
+  rotationShifts,
   rotationWeekOn,
   startsOnForWeek,
+  validateFillRange,
 } from "@/lib/schedule-planner/rotation";
 import type { PlannerRotation } from "@/lib/schedule-planner/load";
 import type { UnitScheduleMember, UnitScheduleTemplate } from "@/lib/unit-schedule/load";
+import { dayKeysBetween } from "@/lib/timezone";
 import { DialogShell } from "@/features/unit-schedule/dialog-shell";
 import { BrushChip } from "@/features/unit-schedule/grid-parts";
+import { plural } from "./draft-parts";
+import { PatternPicker } from "./pattern-picker";
 
 const OFF = "OFF";
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -27,13 +32,22 @@ export interface RotationDraft {
   days: { dayIndex: number; templateId: string }[];
 }
 
+export interface FillRange {
+  from: string;
+  to: string;
+}
+
 const selectClass =
   "h-10 rounded-md border border-neutral-300 bg-white px-2 text-base focus-visible:border-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 sm:text-sm";
 
 /**
  * Edit one person's normal rotation: how many weeks it runs, which week the
- * schedule opens on, and the shift on each day. Saving with every day off
- * removes the rotation.
+ * schedule opens on, and the shift on each day. Start from a built-in template
+ * or another person's rotation, then adjust days by hand. Saving with every
+ * day off removes the rotation.
+ *
+ * With `fill` it also takes a range of days, and saving puts the person on the
+ * live schedule for them.
  */
 export function RotationDialog({
   member,
@@ -42,12 +56,13 @@ export function RotationDialog({
   templates,
   openingSunday,
   hasDraft,
+  fill,
   saving,
   error,
   onCancel,
   onSave,
 }: {
-  member: UnitScheduleMember;
+  member: Pick<UnitScheduleMember, "name">;
   rotation: PlannerRotation | null;
   /** Everyone else's rotations, to copy from. */
   others: { name: string; rotation: PlannerRotation }[];
@@ -56,16 +71,20 @@ export function RotationDialog({
   /** Sunday of the week the schedule being planned opens in. */
   openingSunday: string;
   hasDraft: boolean;
+  /** The days to start with when filling the live schedule. */
+  fill?: FillRange & { today: string };
   saving: boolean;
   error: string | null;
   onCancel: () => void;
-  onSave: (draft: RotationDraft) => void;
+  onSave: (draft: RotationDraft, range: FillRange) => void;
 }) {
   const [weeks, setWeeks] = useState(rotation?.weeks ?? DEFAULT_ROTATION_WEEKS);
   const [openingWeek, setOpeningWeek] = useState(rotation ? rotationWeekOn(rotation, openingSunday) : 1);
   const [days, setDays] = useState<ReadonlyMap<number, string>>(
     () => new Map(rotation?.days.map((d) => [d.dayIndex, d.templateId]))
   );
+  const [from, setFrom] = useState(fill?.from ?? "");
+  const [to, setTo] = useState(fill?.to ?? "");
   const [brush, setBrush] = useState(templates[0]?.id ?? OFF);
   const codes = useMemo(() => new Map(templates.map((t) => [t.id, t.code])), [templates]);
 
@@ -99,14 +118,35 @@ export function RotationDialog({
   };
 
   const removing = inRange.length === 0;
+  const draft: RotationDraft = {
+    weeks,
+    startsOn: startsOnForWeek(openingSunday, openingWeek),
+    days: inRange.map(([dayIndex, templateId]) => ({ dayIndex, templateId })),
+  };
+  const rangeError = fill ? validateFillRange(from, to, fill.today) : null;
+  const fillCount = fill && !rangeError ? rotationShifts(draft, dayKeysBetween(from, to)).size : 0;
   return (
     <DialogShell
       titleId="rotation-dialog-title"
       title={`${member.name}'s rotation`}
-      subtitle="The normal pattern that repeats. New schedules are filled in from it."
+      subtitle={
+        fill
+          ? "Set the pattern once, then add all of its shifts to the schedule."
+          : "The normal pattern that repeats. New schedules are filled in from it."
+      }
       onClose={onCancel}
       wide
     >
+      <PatternPicker
+        templates={templates}
+        current={{ weeks, days: inRange.map(([i]) => i) }}
+        onApply={(pattern) => {
+          setWeeks(pattern.weeks);
+          setOpeningWeek(1);
+          setDays(new Map(pattern.days.map((d) => [d.dayIndex, d.templateId])));
+        }}
+      />
+
       <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
         <label className="grid gap-1 text-sm font-medium text-neutral-700">
           Repeats every
@@ -225,6 +265,25 @@ export function RotationDialog({
         </Button>
       )}
 
+      {fill && (
+        <fieldset className="space-y-2 rounded-xl border border-neutral-200 p-3">
+          <legend className="px-1 text-sm font-semibold text-neutral-900">Add to the schedule</legend>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="grid gap-1 text-sm font-medium text-neutral-700">
+              First day
+              <input type="date" className={selectClass} min={fill.today} value={from} onChange={(e) => setFrom(e.target.value)} />
+            </label>
+            <label className="grid gap-1 text-sm font-medium text-neutral-700">
+              Last day
+              <input type="date" className={selectClass} min={from} value={to} onChange={(e) => setTo(e.target.value)} />
+            </label>
+          </div>
+          <p className={cn("text-sm", rangeError ? "font-medium text-accent-700" : "text-neutral-600")}>
+            {rangeError ??
+              `${plural(fillCount, "shift")} in the pattern for these days. Shifts already on the schedule stay, and any day that breaks a rule is left out and listed.`}
+          </p>
+        </fieldset>
+      )}
       {hasDraft && (
         <p className="text-sm text-neutral-600">
           Saving redraws {member.name}&apos;s rotation shifts in the draft. Shifts you added by hand stay.
@@ -242,16 +301,10 @@ export function RotationDialog({
         <Button
           type="button"
           loading={saving}
-          disabled={removing && !rotation}
-          onClick={() =>
-            onSave({
-              weeks,
-              startsOn: startsOnForWeek(openingSunday, openingWeek),
-              days: inRange.map(([dayIndex, templateId]) => ({ dayIndex, templateId })),
-            })
-          }
+          disabled={fill ? fillCount === 0 : removing && !rotation}
+          onClick={() => onSave(draft, { from, to })}
         >
-          {removing && rotation ? "Remove rotation" : "Save rotation"}
+          {fill ? `Save and add ${plural(fillCount, "shift")}` : removing && rotation ? "Remove rotation" : "Save rotation"}
         </Button>
       </div>
     </DialogShell>

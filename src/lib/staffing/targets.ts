@@ -44,6 +44,9 @@ export const MAX_TARGET_COUNT = 99;
 
 export const MAX_OVERRIDE_REASON_LENGTH = 200;
 
+/** Most dates one save may touch (about four months). */
+export const MAX_OVERRIDE_DATES = 124;
+
 export function isValidTargetCount(count: unknown): count is number {
   return typeof count === "number" && Number.isInteger(count) && count >= 0 && count <= MAX_TARGET_COUNT;
 }
