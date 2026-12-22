@@ -196,7 +196,7 @@ describe("createStaffInvite", () => {
     expect(result).toMatchObject({ ok: true, invite: { emailed: false } });
     expect(db.user.updateMany.mock.calls[0][0].where).toEqual({
       id: "u1",
-      role: "STAFF",
+      role: { in: ["STAFF", "MANAGER", "UNIT_CLERK"] },
       password: null,
       deactivatedAt: null,
     });

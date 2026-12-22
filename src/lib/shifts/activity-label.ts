@@ -13,6 +13,7 @@ const ACTIVITY_LABEL: Record<string, string> = {
   CALLOUT_STARTED: "Callout opened",
   CALLOUT_TIER1_SENT: "Tier 1 outreach sent",
   CALLOUT_ESCALATED: "Callout escalated",
+  CALLOUT_STAFF_ADDED: "Staff added to the callout",
   CALLOUT_HELD: "Callout put on hold",
   CALLOUT_RESUMED: "Callout resumed",
   CALLOUT_STOPPED: "Outreach stopped",

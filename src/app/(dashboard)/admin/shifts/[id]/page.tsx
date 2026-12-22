@@ -7,7 +7,10 @@ import { Avatar } from "@/components/ui/avatar";
 import { BidderList } from "@/features/shifts/bidder-list";
 import { FillDashboardPanel } from "@/features/callout/fill-dashboard";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { actorFromSession, getSession } from "@/lib/auth";
+import { canManageShifts, shiftListWhere } from "@/lib/authz";
+import { AddStaffPanel } from "@/features/callout/add-staff-panel";
+import { listHandPickCandidates } from "@/lib/callout/hand-pick";
 import { loadFillDashboard } from "@/lib/callout/dashboard";
 import { formatShiftDate, formatDateTime, formatShiftRange } from "@/lib/utils";
 import { hospitalDateTime, hospitalMonthDay, hospitalWeekday } from "@/lib/timezone";
@@ -29,7 +32,8 @@ export async function generateMetadata({ params }: { params: { id: string } }) {
 
 export default async function AdminShiftDetailPage({ params }: { params: { id: string } }) {
   const session = await getSession();
-  if (!session || session.user.role !== "ADMIN") redirect("/worker/shifts");
+  if (!session || !canManageShifts(session.user.role)) redirect("/");
+  const actor = actorFromSession(session);
 
   // Read the revision BEFORE the data: a change landing mid-render then shows
   // up as a revision mismatch on the first live check (one extra refresh)
@@ -37,8 +41,11 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
   const liveTopic: LiveTopic = { kind: "admin-shift", shiftId: params.id };
   const initialRevision = await liveRevision(liveTopic);
 
-  const shift = await db.shift.findUnique({
-    where: { id: params.id },
+  // Running the callout, awarding a bid and sick calls stay with the schedulers.
+  const runsCallout = actor.role === "ADMIN";
+
+  const shift = await db.shift.findFirst({
+    where: shiftListWhere(actor, { id: params.id }),
     include: {
       department: { select: { id: true, name: true, code: true, iconKey: true, wing: true } },
       createdBy: { select: { id: true, name: true, email: true } },
@@ -69,7 +76,9 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
 
   const shiftOpen = shift.status === "OPEN";
   const now = new Date();
-  const canRecordSickCall = sickCallBlockReason(shift, now) === null;
+  const canHandPick = runsCallout && dashboard.bidding.open;
+  const handPickCandidates = canHandPick ? await listHandPickCandidates(shift.id, now) : [];
+  const canRecordSickCall = runsCallout && sickCallBlockReason(shift, now) === null;
   const sickCallCard = shift.sickCall ? sickCallCardData(shift, shift.sickCall, now) : null;
 
   return (
@@ -116,7 +125,7 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
           </div>
         </div>
 
-        {sickCallCard && <SickCallCard data={sickCallCard} />}
+        {sickCallCard && <SickCallCard data={sickCallCard} canDecide={runsCallout} />}
 
         {shift.coversSickCall && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-neutral-800">
@@ -153,7 +162,9 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
 
             {/* Only a shift that is or was out on callout has a cascade to show; a
                 rostered or sick-call shift would just get an empty box. */}
-            {(dashboard.campaign || shiftOpen) && <FillDashboardPanel data={dashboard} />}
+            {(dashboard.campaign || shiftOpen) && <FillDashboardPanel data={dashboard} canControl={runsCallout} />}
+
+            {canHandPick && <AddStaffPanel shiftId={shift.id} candidates={handPickCandidates} />}
 
             {/* Bidder list */}
             <Card>
@@ -164,7 +175,7 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
                 <BidderList
                   shiftId={shift.id}
                   bidders={dashboard.bidders}
-                  shiftOpen={shiftOpen}
+                  shiftOpen={shiftOpen && runsCallout}
                 />
               </CardContent>
             </Card>

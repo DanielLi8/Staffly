@@ -1,7 +1,8 @@
 "use server";
 
 /**
- * ADMIN-side approve/deny for Shift Swap / Giveaway. Approving is the ONLY
+ * Approve/deny for Shift Swap / Giveaway: a staffing scheduler (ADMIN) for any
+ * unit, a MANAGER for the units they manage (`managedSwapWhere`). Approving is the ONLY
  * point in the whole pipeline where `Shift.assignedWorkerId` actually
  * changes - both shifts trade owners for a SWAP, in one guarded transaction
  * with a `ShiftActivity` row per shift, like `assignWorker`/`cancelShift` in
@@ -14,6 +15,7 @@ import { db } from "@/lib/db";
 import { guardedTransaction, Rollback } from "@/lib/db-guard";
 import { lockActiveAccount } from "@/lib/staff/active-account";
 import { requireActor } from "@/lib/auth";
+import { managedSwapWhere, SHIFT_MANAGER_ROLES, type Actor } from "@/lib/authz";
 import { hospitalDateTime } from "@/lib/timezone";
 import { notifyPartiesOfShiftSwapDecision } from "@/lib/notifications";
 import { SWAP_REASSIGNED_ACTION, buildSwapReassignmentDetails, firstName } from "@/lib/shift-swap/audit";
@@ -81,10 +83,10 @@ function swapMoves(request: {
 
 /** Requests the colleague has accepted and that now await a manager's decision. */
 export async function listPendingShiftSwapApprovals(): Promise<PendingShiftSwapApproval[]> {
-  await requireActor("ADMIN");
+  const actor = await requireActor(...SHIFT_MANAGER_ROLES);
 
   const requests = await db.shiftSwapRequest.findMany({
-    where: { status: "PENDING_APPROVAL" },
+    where: { AND: [managedSwapWhere(actor), { status: "PENDING_APPROVAL" }] },
     include: {
       requester: { select: { id: true, name: true, position: true } },
       targetUser: { select: { id: true, name: true, position: true } },
@@ -156,11 +158,11 @@ export interface DecidedShiftSwap {
 
 /** The latest requests a manager approved or denied, newest decision first. */
 export async function listDecidedShiftSwaps(): Promise<DecidedShiftSwap[]> {
-  await requireActor("ADMIN");
+  const actor = await requireActor(...SHIFT_MANAGER_ROLES);
 
   const requests = await db.shiftSwapRequest.findMany({
     // approvedAt is set only by a manager's decision, on both outcomes.
-    where: { status: { in: ["APPROVED", "DENIED"] }, approvedAt: { not: null } },
+    where: { AND: [managedSwapWhere(actor), { status: { in: ["APPROVED", "DENIED"] }, approvedAt: { not: null } }] },
     include: {
       requester: { select: { name: true } },
       targetUser: { select: { name: true } },
@@ -222,9 +224,10 @@ async function describeDecidedRequest(requestId: string): Promise<string> {
   return `This request was just ${word}${by}.`;
 }
 
-async function loadPendingApproval(requestId: string) {
-  const request = await db.shiftSwapRequest.findUnique({
-    where: { id: requestId },
+async function loadPendingApproval(actor: Actor, requestId: string) {
+  // A request from a unit the manager doesn't manage reads as not found.
+  const request = await db.shiftSwapRequest.findFirst({
+    where: { AND: [{ id: requestId }, managedSwapWhere(actor)] },
     include: {
       giveShift: true,
       receiveShift: true,
@@ -275,12 +278,12 @@ export async function approveShiftSwapRequest(
   requestId: string,
   confirmedWarnings: string[] = []
 ): Promise<SwapApprovalResult> {
-  const actor = await requireActor("ADMIN");
+  const actor = await requireActor(...SHIFT_MANAGER_ROLES);
   if (!Array.isArray(confirmedWarnings) || confirmedWarnings.length > 40 || confirmedWarnings.some((k) => typeof k !== "string")) {
     return { ok: false, error: "Something went wrong. Refresh the page and try again." };
   }
   const confirmed = new Set(confirmedWarnings);
-  const { request, error } = await loadPendingApproval(requestId);
+  const { request, error } = await loadPendingApproval(actor, requestId);
   if (!request) return { ok: false, error: error! };
 
   const mismatch = disciplineMismatch(request.requester, request.targetUser);
@@ -316,6 +319,7 @@ export async function approveShiftSwapRequest(
         toName: move.toName,
         acceptedByName,
         approvedByName: approverName,
+        approvedByRole: actor.role === "MANAGER" ? "Manager" : "Admin",
       }),
     }))
     .sort((a, b) => (a.shiftId < b.shiftId ? -1 : 1));
@@ -410,10 +414,10 @@ export async function approveShiftSwapRequest(
  * approval. The reason is required and goes to both people in the notification.
  */
 export async function denyShiftSwapRequest(requestId: string, rawReason: string): Promise<SwapApprovalResult> {
-  const actor = await requireActor("ADMIN");
+  const actor = await requireActor(...SHIFT_MANAGER_ROLES);
   const checked = checkDenialReason(rawReason);
   if (!checked.ok) return { ok: false, error: checked.error };
-  const { request, error } = await loadPendingApproval(requestId);
+  const { request, error } = await loadPendingApproval(actor, requestId);
   if (!request) return { ok: false, error: error! };
 
   const admin = await db.user.findUnique({ where: { id: actor.id }, select: { name: true } });

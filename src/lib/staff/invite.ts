@@ -1,4 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
+import type { Role } from "@prisma/client";
+import { isStaffPageRole } from "@/lib/roles/access-role";
 
 /**
  * Set-password links for people an admin adds on the Staff page. A new hire
@@ -40,12 +42,12 @@ export function appBaseUrl(): string {
 
 /** Whether a set-password link can still be used right now, judged from the account it points at. */
 export function inviteUsable(
-  user: { password: string | null; deactivatedAt: Date | null; inviteExpiresAt: Date | null; role: string } | null,
+  user: { password: string | null; deactivatedAt: Date | null; inviteExpiresAt: Date | null; role: Role } | null,
   now: Date
 ): boolean {
   return (
     user !== null &&
-    user.role === "STAFF" &&
+    isStaffPageRole(user.role) &&
     user.password === null &&
     user.deactivatedAt === null &&
     user.inviteExpiresAt !== null &&

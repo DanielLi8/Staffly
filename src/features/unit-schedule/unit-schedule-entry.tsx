@@ -43,7 +43,14 @@ function toShifts(view: UnitScheduleView): UnitShift[] {
  * a placement lands, and the page re-renders from the server after each
  * write to pick up anyone else's changes.
  */
-export function UnitScheduleEntry({ view }: { view: UnitScheduleView }) {
+export function UnitScheduleEntry({
+  view,
+  canEditNeeds = true,
+}: {
+  view: UnitScheduleView;
+  /** False for a manager: only a scheduler changes how many people are needed. */
+  canEditNeeds?: boolean;
+}) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [shifts, setShifts] = useState<UnitShift[]>(() => toShifts(view));
@@ -281,13 +288,13 @@ export function UnitScheduleEntry({ view }: { view: UnitScheduleView }) {
             This month
           </Link>
         )}
-        <Link
+        {canEditNeeds && <Link
           href={`/admin/departments/${view.department.id}/targets`}
           className="ml-auto inline-flex h-10 items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
         >
           <SlidersHorizontal className="h-4 w-4" aria-hidden />
           Usual numbers
-        </Link>
+        </Link>}
       </div>
 
       <div className="card-base space-y-2 p-3 sm:p-4">
@@ -330,7 +337,7 @@ export function UnitScheduleEntry({ view }: { view: UnitScheduleView }) {
         rows={rows}
         templates={active}
         needRows={allNeedRows}
-        onEditNeed={setNeedEdit}
+        onEditNeed={canEditNeeds ? setNeedEdit : undefined}
         renderCell={(member, d) => (
           <EntryCell
             key={d}
@@ -351,7 +358,7 @@ export function UnitScheduleEntry({ view }: { view: UnitScheduleView }) {
       />
 
       <GridLegend shiftNames={active.map((t) => t.label)} />
-      <CountLegend />
+      <CountLegend editable={canEditNeeds} />
 
       {reasonPrompt && (
         <ReasonDialog

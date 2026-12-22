@@ -10,7 +10,9 @@ import { shiftListWhere, type Actor } from "@/lib/authz";
  * A topic names a slice of data, and its revision (src/lib/live/revision.ts)
  * is derived from exactly that slice. The access rule is per topic KIND:
  *
- * - `admin-*` topics are ADMIN-only. They may reflect every bid on a shift.
+ * - `admin-*` topics are ADMIN-only, except that a MANAGER may follow one
+ *   shift's page (`admin-shift`) in a unit they manage, scoped by
+ *   {@link shiftListWhere}. They may reflect every bid on a shift.
  * - `worker-*` topics are STAFF-only, and a shift-scoped one is further
  *   limited by {@link shiftListWhere} - the same read boundary every worker
  *   shift query goes through. Their revisions must never include other
@@ -86,7 +88,8 @@ export function liveTopicAccess(actor: Actor | null, topic: LiveTopic): LiveTopi
     : topic.kind.startsWith("worker-")
       ? "STAFF"
       : null;
-  if (!audience || actor.role !== audience) return { allowed: false };
+  const managerOnTheirShift = topic.kind === "admin-shift" && actor.role === "MANAGER";
+  if (!audience || (actor.role !== audience && !managerOnTheirShift)) return { allowed: false };
 
   return {
     allowed: true,

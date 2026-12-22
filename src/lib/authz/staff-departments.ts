@@ -2,17 +2,17 @@ import { db } from "@/lib/db";
 import type { Actor } from "@/lib/authz";
 
 /**
- * Resolves the set of department ids a STAFF actor belongs to, for use with
+ * Resolves the set of department ids an actor belongs to, for use with
  * {@link canViewLocationSchedule}. Not part of `@/lib/authz` itself - that
  * module is deliberately DB-free and unit-testable in isolation, so this DB
  * read lives alongside it instead. Mirrors the department-id resolution
  * `src/lib/callout/campaign.ts:138,154` already does for cascade targeting.
  *
- * Non-STAFF actors don't need this lookup - `canViewLocationSchedule` only
- * consults it for the STAFF branch - so it returns `[]` for every other role.
+ * An ADMIN doesn't need this lookup - they can view every department - so it
+ * returns `[]` for them.
  */
 export async function resolveStaffDepartmentIds(actor: Actor): Promise<string[]> {
-  if (actor.role !== "STAFF") return [];
+  if (actor.role === "ADMIN") return [];
 
   const memberships = await db.departmentMembership.findMany({
     where: { userId: actor.id },
@@ -23,8 +23,8 @@ export async function resolveStaffDepartmentIds(actor: Actor): Promise<string[]>
 
 /**
  * The departments an actor can open in the worker-portal Location Schedule
- * (`/worker/location` and its home-screen card). STAFF get their own
- * memberships, exactly as before. An ADMIN previewing the worker portal
+ * (`/worker/location` and its home-screen card). STAFF and unit clerks get their
+ * own memberships. An ADMIN previewing the worker portal
  * ("view as" WORKER) usually has no memberships at all, but
  * `canViewLocationSchedule` already lets them read every department - so
  * they get every department, rather than a dead end. The admin roster at

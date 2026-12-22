@@ -142,7 +142,7 @@ export function CountCell({
   );
 }
 
-export function CountLegend() {
+export function CountLegend({ editable = true }: { editable?: boolean }) {
   const swatch =
     "inline-flex h-5 min-w-[2rem] items-center justify-center rounded px-1 text-2xs font-semibold tabular-nums";
   return (
@@ -162,7 +162,7 @@ export function CountLegend() {
         </span>
         Needed number changed for that day
       </li>
-      <li>Tap a count to change how many are needed that day.</li>
+      {editable && <li>Tap a count to change how many are needed that day.</li>}
     </ul>
   );
 }

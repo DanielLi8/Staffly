@@ -6,6 +6,7 @@ import { Search, Users } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
+import { ACCESS_ROLE_LABEL } from "@/lib/roles/access-role";
 import { findPosition } from "@/lib/staff/positions";
 import { StaffStatusPill, TeamLeadPill } from "./staff-status-pill";
 import type { StaffRow } from "./types";
@@ -30,6 +31,7 @@ function matchesQuery(row: StaffRow, q: string): boolean {
     row.email,
     row.employeeId ?? "",
     row.position ?? "",
+    ACCESS_ROLE_LABEL[row.role],
     ...row.memberships.flatMap((m) => [m.name, m.code, m.title]),
   ]
     .join(" ")
@@ -62,7 +64,7 @@ function Departments({ row }: { row: StaffRow }) {
 }
 
 /**
- * The Staff page list: search plus a status filter over every STAFF account,
+ * The Staff page list: search plus a status filter over every nurse, aide, manager and unit clerk,
  * each row linking to that person's record. The table is the workers table
  * from the UI review (#71): role and department fold under the name below
  * `md`, and the bid / assigned counts below `sm`, so nothing scrolls sideways.
@@ -156,7 +158,7 @@ export function StaffList({ rows }: { rows: StaffRow[] }) {
           </thead>
           <tbody className="divide-y divide-neutral-100">
             {visible.map((row) => {
-              const position = positionLabel(row.position);
+              const position = row.role === "STAFF" ? positionLabel(row.position) : ACCESS_ROLE_LABEL[row.role];
               return (
                 <tr key={row.id} className="transition-colors hover:bg-neutral-50/50">
                   <td className="px-4 py-3">

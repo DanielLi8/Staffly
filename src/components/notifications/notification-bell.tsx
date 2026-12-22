@@ -128,6 +128,8 @@ export function NotificationBell() {
  * and the requester's own status both live on `/worker/schedule`; the
  * admin's approve/deny queue is `/admin/shift-swaps`.
  */
+const ADMIN_SHIFT_TYPES: ReadonlySet<string> = new Set(["BID_SUBMITTED", "CALLOUT_ESCALATED", "CALLOUT_REMINDER"]);
+
 function hrefForNotification(notification: NotificationWithShift): string {
   switch (notification.type) {
     case "SWAP_APPROVAL_NEEDED":
@@ -144,7 +146,7 @@ function hrefForNotification(notification: NotificationWithShift): string {
       break;
   }
   if (!notification.shiftId) return "#";
-  return notification.type === "BID_SUBMITTED"
+  return ADMIN_SHIFT_TYPES.has(notification.type)
     ? `/admin/shifts/${notification.shiftId}`
     : `/worker/shifts/${notification.shiftId}`;
 }

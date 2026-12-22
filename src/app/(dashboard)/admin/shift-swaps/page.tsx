@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
+import { canManageShifts } from "@/lib/authz";
 import { listDecidedShiftSwaps, listPendingShiftSwapApprovals } from "@/app/actions/shift-swap-approvals";
 import { AdminApprovalsList } from "@/features/shift-swap/admin-approvals-list";
 import { DecidedSwapsList } from "@/features/shift-swap/decided-swaps-list";
@@ -11,7 +12,7 @@ export const metadata = { title: "Shift Swaps – Staffly" };
 
 export default async function AdminShiftSwapsPage({ searchParams }: { searchParams: { view?: string } }) {
   const session = await getSession();
-  if (!session || session.user.role !== "ADMIN") redirect("/worker/shifts");
+  if (!session || !canManageShifts(session.user.role)) redirect("/");
 
   const showDecided = searchParams.view === "decided";
   const [pending, decided] = await Promise.all([

@@ -1,3 +1,4 @@
+import type { StaffPageRole } from "@/lib/roles/access-role";
 import { isCanonicalPosition } from "./positions";
 
 /**
@@ -15,6 +16,7 @@ export const STAFF_MESSAGES = {
   emailTaken: "Someone already has this email",
   employeeIdTooLong: "Keep the employee ID under 32 characters",
   employeeIdTaken: "Someone already has this employee ID",
+  membershipRequired: "Add at least one unit. It decides which schedules they can open.",
   positionRequired: "Pick a position. Without one, Staffly can't match shifts or callouts to them.",
   hireDateInvalid: "Enter a date like 2026-11-02",
   seniorityInvalid: "Use a whole number from 1 (most senior)",
@@ -64,7 +66,8 @@ export interface StaffRecord {
   name: string;
   email: string | null;
   employeeId: string | null;
-  position: string;
+  /** Null for a manager or unit clerk: they don't work shifts. */
+  position: string | null;
   primaryDepartmentId: string | null;
   hireDate: Date | null;
   seniorityRank: number | null;
@@ -97,9 +100,10 @@ export function formatDateOnly(date: Date | null): string {
 
 export function validateStaffInput(
   input: StaffFormInput,
-  { requireEmail }: { requireEmail: boolean }
+  { requireEmail, accessRole = "STAFF" }: { requireEmail: boolean; accessRole?: StaffPageRole }
 ): StaffValidation {
   const errors: StaffFieldErrors = {};
+  const worksShifts = accessRole === "STAFF";
 
   const name = input.name.trim().replace(/\s+/g, " ");
   if (!name) errors.name = STAFF_MESSAGES.nameRequired;
@@ -115,7 +119,7 @@ export function validateStaffInput(
   const employeeId = input.employeeId.trim() || null;
   if (employeeId && employeeId.length > 32) errors.employeeId = STAFF_MESSAGES.employeeIdTooLong;
 
-  if (!isCanonicalPosition(input.position)) errors.position = STAFF_MESSAGES.positionRequired;
+  if (worksShifts && !isCanonicalPosition(input.position)) errors.position = STAFF_MESSAGES.positionRequired;
 
   let hireDate: Date | null = null;
   if (input.hireDate.trim()) {
@@ -124,7 +128,7 @@ export function validateStaffInput(
   }
 
   let seniorityRank: number | null = null;
-  const rank = input.seniorityRank.trim();
+  const rank = worksShifts ? input.seniorityRank.trim() : "";
   if (rank) {
     seniorityRank = /^\d{1,6}$/.test(rank) ? Number(rank) : NaN;
     if (!Number.isInteger(seniorityRank) || seniorityRank < 1) {
@@ -146,6 +150,8 @@ export function validateStaffInput(
     memberships.push({ departmentId: m.departmentId, title });
   }
 
+  if (!worksShifts && memberships.length === 0) errors.memberships = STAFF_MESSAGES.membershipRequired;
+
   if (Object.keys(errors).length > 0) return { ok: false, fieldErrors: errors };
 
   // The department label follows a membership; with none chosen (or the chosen
@@ -161,12 +167,12 @@ export function validateStaffInput(
       name,
       email,
       employeeId,
-      position: input.position,
+      position: worksShifts ? input.position : null,
       primaryDepartmentId,
       hireDate,
       seniorityRank,
       phone,
-      isTeamLead: input.isTeamLead,
+      isTeamLead: worksShifts && input.isTeamLead,
       memberships,
     },
   };

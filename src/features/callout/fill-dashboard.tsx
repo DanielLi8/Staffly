@@ -1,6 +1,6 @@
 /**
- * The live fill dashboard (ADMIN-only; the page that renders it enforces the
- * role). Shows the state of the cascade at a glance: where the callout is, who
+ * The live fill dashboard (schedulers, plus a unit's managers without the
+ * controls; the page that renders it enforces the role). Shows the state of the cascade at a glance: where the callout is, who
  * has been reached on which channel, who responded, how long it has been open,
  * and the controls to steer it.
  */
@@ -75,7 +75,16 @@ function formatMinutes(total: number): string {
   return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
 }
 
-export function FillDashboardPanel({ data, now = new Date() }: { data: FillDashboard; now?: Date }) {
+export function FillDashboardPanel({
+  data,
+  now = new Date(),
+  canControl = true,
+}: {
+  data: FillDashboard;
+  now?: Date;
+  /** False for a manager: they follow the callout but only a scheduler steers it. */
+  canControl?: boolean;
+}) {
   const { campaign } = data;
 
   if (!campaign) {
@@ -184,7 +193,7 @@ export function FillDashboardPanel({ data, now = new Date() }: { data: FillDashb
         </div>
 
         {/* Controls, or how outreach ended */}
-        <div className="space-y-2">
+        {canControl && <div className="space-y-2">
           <h3 className="text-sm font-semibold text-neutral-800">
             {isCampaignTerminal(campaign.status) ? "Outreach" : "Controls"}
           </h3>
@@ -198,7 +207,7 @@ export function FillDashboardPanel({ data, now = new Date() }: { data: FillDashb
             maxTier={MAX_TIER}
             endedSummary={isCampaignTerminal(campaign.status) ? describeOutreachEnd(data, now) : null}
           />
-        </div>
+        </div>}
 
         {/* Delivery tracking */}
         <div className="space-y-2">
@@ -222,7 +231,7 @@ export function FillDashboardPanel({ data, now = new Date() }: { data: FillDashb
                   {data.reached.map((person) => (
                     <tr key={person.userId} className="align-top">
                       <td className="py-2 pr-3 font-medium text-neutral-800">{person.name}</td>
-                      <td className="py-2 pr-3 text-neutral-500">{person.tier || "—"}</td>
+                      <td className="py-2 pr-3 text-neutral-500">{person.tier || (person.channels.length > 0 ? "Added" : "—")}</td>
                       <td className="py-2 pr-3">
                         <ResponseChip bidStatus={person.bidStatus} decline={person.decline} now={now} />
                       </td>

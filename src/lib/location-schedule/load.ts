@@ -48,8 +48,8 @@ const SHIFT_SELECT = {
  * {@link buildLocationScheduleGrid}) and the needed-vs-scheduled counts (pure
  * `buildNeedRows`, the same rule as the unit schedule entry grid).
  *
- * `staffMemberDepartmentIds` only matters for a STAFF actor (see
- * `resolveStaffDepartmentIds`); every other role ignores it.
+ * `staffMemberDepartmentIds` are the actor's own units (see
+ * `resolveStaffDepartmentIds`); only an ADMIN can leave it out.
  */
 export async function loadLocationSchedule(
   actor: Actor,
@@ -70,7 +70,8 @@ export async function loadLocationSchedule(
   const dayKeys = days.map((d) => hospitalDate(d));
   const [roster, shifts, openShifts, templates, weekly, overrides] = await Promise.all([
     db.departmentMembership.findMany({
-      where: { departmentId },
+      // A manager or unit clerk is a member for access, not on the roster.
+      where: { departmentId, user: { role: "STAFF" } },
       include: { user: { select: { id: true, name: true, position: true, image: true } } },
       orderBy: { user: { name: "asc" } },
     }),

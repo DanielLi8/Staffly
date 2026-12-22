@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
+import { actorFromSession, getSession } from "@/lib/auth";
+import { canManageShifts, managedDepartmentWhere } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { getDepartmentIcon } from "@/lib/department-icons";
 
@@ -9,16 +10,18 @@ export const metadata = { title: "Unit Schedule – Staffly" };
 /** `/admin/unit-schedule` - pick a unit to enter its monthly schedule. */
 export default async function UnitScheduleIndexPage() {
   const session = await getSession();
-  if (!session || session.user.role !== "ADMIN") redirect("/worker");
+  if (!session || !canManageShifts(session.user.role)) redirect("/");
+  const actor = actorFromSession(session);
 
   const departments = await db.department.findMany({
+    where: managedDepartmentWhere(actor),
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     select: {
       id: true,
       name: true,
       code: true,
       iconKey: true,
-      _count: { select: { memberships: true } },
+      _count: { select: { memberships: { where: { user: { role: "STAFF" } } } } },
     },
   });
 

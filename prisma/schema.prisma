@@ -7,9 +7,17 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+/// What an account may do, separate from a clinical `position`.
 enum Role {
+  /// Nurses and aides (RN, RPN, PSW...).
   STAFF
+  /// Staffing scheduler: every admin privilege, in every unit.
   ADMIN
+  /// Adds, edits and removes shifts and approves swaps, only in the units they
+  /// have a DepartmentMembership in.
+  MANAGER
+  /// Views the schedule of the units they have a DepartmentMembership in.
+  UNIT_CLERK
 }
 
 enum ShiftStatus {

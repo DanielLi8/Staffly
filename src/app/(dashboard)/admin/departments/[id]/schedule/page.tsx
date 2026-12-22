@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
-import { getSession } from "@/lib/auth";
+import { actorFromSession, getSession } from "@/lib/auth";
+import { canManageShifts } from "@/lib/authz";
+import { managesDepartment } from "@/lib/authz/managed-departments";
 import { getDepartmentIcon } from "@/lib/department-icons";
 import { hospitalDate } from "@/lib/timezone";
 import { loadUnitSchedule } from "@/lib/unit-schedule/load";
@@ -14,7 +16,8 @@ export const metadata = { title: "Unit Schedule – Staffly" };
  * `/admin/departments/[id]/schedule?month=yyyy-MM` - the monthly schedule
  * entry grid for one unit: nurses down the side, days across, shifts placed
  * straight into the cells, and the needed-vs-scheduled count per role below.
- * ADMIN only; middleware already fences `/admin/*`, this re-checks.
+ * An ADMIN for any unit, a MANAGER for the units they manage. Only an ADMIN
+ * changes how many people a day needs.
  */
 export default async function UnitSchedulePage({
   params,
@@ -24,7 +27,10 @@ export default async function UnitSchedulePage({
   searchParams: { month?: string };
 }) {
   const session = await getSession();
-  if (!session || session.user.role !== "ADMIN") redirect("/worker");
+  if (!session || !canManageShifts(session.user.role)) redirect("/");
+  const actor = actorFromSession(session);
+
+  if (!(await managesDepartment(actor, params.id))) notFound();
 
   const month = parseMonthKey(searchParams.month, hospitalDate(new Date()));
   const view = await loadUnitSchedule(params.id, month);
@@ -55,7 +61,7 @@ export default async function UnitSchedulePage({
           </div>
         </div>
       </div>
-      <UnitScheduleEntry view={view} />
+      <UnitScheduleEntry view={view} canEditNeeds={actor.role === "ADMIN"} />
     </div>
   );
 }

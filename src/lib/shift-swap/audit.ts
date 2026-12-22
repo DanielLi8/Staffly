@@ -31,8 +31,10 @@ export function buildSwapReassignmentDetails(opts: {
   toName: string;
   acceptedByName: string;
   approvedByName: string;
+  /** How the approver is named after their name. */
+  approvedByRole?: "Admin" | "Manager";
 }): string {
-  return `${opts.fromName} → ${opts.toName} - accepted by ${opts.acceptedByName}, approved by ${opts.approvedByName} (Admin)`;
+  return `${opts.fromName} → ${opts.toName} - accepted by ${opts.acceptedByName}, approved by ${opts.approvedByName} (${opts.approvedByRole ?? "Admin"})`;
 }
 
 /** First name only, matching the mockup's "accepted by Thomas" (not "Thomas Nguyen"). */

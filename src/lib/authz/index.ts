@@ -43,6 +43,9 @@ export function requireRole(actor: Actor, ...roles: Role[]): Actor {
  * - ADMIN: every shift (the merged scheduler + admin role).
  * - STAFF: shifts they can act on - open ones, ones they bid on, or ones
  *   assigned to them.
+ * - MANAGER: every shift in the units they manage.
+ * - UNIT_CLERK: none. They read a unit's schedule through
+ *   {@link canViewLocationSchedule}, never a shift, its bids or its callout.
  */
 export function shiftReadScope(actor: Actor): Prisma.ShiftWhereInput {
   switch (actor.role) {
@@ -56,10 +59,44 @@ export function shiftReadScope(actor: Actor): Prisma.ShiftWhereInput {
           { bids: { some: { workerId: actor.id } } },
         ],
       };
+    case "MANAGER":
+      return { department: managedDepartmentWhere(actor) };
     default:
       // Fail closed for any unexpected role.
       return { id: NONE };
   }
+}
+
+/** The roles that work in the `/admin` area. What a MANAGER may do there is narrower. */
+export const SHIFT_MANAGER_ROLES = ["ADMIN", "MANAGER"] as const satisfies readonly Role[];
+
+export function canManageShifts(role: Role | undefined): boolean {
+  return role === "ADMIN" || role === "MANAGER";
+}
+
+/**
+ * The units whose shifts an actor may add, edit, remove, and approve swaps
+ * for: every unit for an ADMIN, the units a MANAGER is a member of, none for
+ * anyone else. One relation filter, so no lookup has to happen first.
+ */
+export function managedDepartmentWhere(actor: Actor): Prisma.DepartmentWhereInput {
+  switch (actor.role) {
+    case "ADMIN":
+      return {};
+    case "MANAGER":
+      return { memberships: { some: { userId: actor.id } } };
+    default:
+      return { id: NONE };
+  }
+}
+
+/**
+ * The swap and giveaway requests an actor may see and decide: those giving up
+ * a shift in a unit they manage. (Both shifts of a swap are in the same unit;
+ * see `listUnitSwapCandidates`.)
+ */
+export function managedSwapWhere(actor: Actor): Prisma.ShiftSwapRequestWhereInput {
+  return { giveShift: { department: managedDepartmentWhere(actor) } };
 }
 
 /**
@@ -89,7 +126,7 @@ export function workerAvailableShiftWhere(actor: Actor, now = new Date()): Prism
 
 /**
  * Whether `actor` may view the Location Schedule for `departmentId`. Unlike
- * shiftReadScope, a STAFF actor's allowed department set isn't derivable from
+ * shiftReadScope, any other actor's allowed department set isn't derivable from
  * the Actor alone - it requires a DepartmentMembership lookup (see
  * `src/lib/callout/campaign.ts:138,154` for the same resolution pattern used
  * elsewhere). That lookup is a DB read, so it happens once at the page/loader
@@ -105,6 +142,8 @@ export function canViewLocationSchedule(
     case "ADMIN":
       return true;
     case "STAFF":
+    case "MANAGER":
+    case "UNIT_CLERK":
       return staffMemberDepartmentIds.includes(departmentId);
     default:
       return false;

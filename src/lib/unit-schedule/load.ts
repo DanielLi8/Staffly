@@ -7,7 +7,8 @@ import { monthDayKeys } from "./month";
 /**
  * Everything the unit schedule entry page (`/admin/departments/[id]/schedule`)
  * renders for one month, as plain serializable data (instants are ISO
- * strings) for the client grid. ADMIN-only callers; the page checks the role.
+ * strings) for the client grid. The page checks who may open it: an ADMIN, or a
+ * MANAGER of the unit.
  */
 
 export interface UnitScheduleTemplate {
@@ -141,7 +142,8 @@ export async function loadUnitSchedule(
       select: { templateId: true, date: true, role: true, count: true },
     }),
     db.departmentMembership.findMany({
-      where: { departmentId },
+      // A manager or unit clerk is a member for access, not someone to schedule.
+      where: { departmentId, user: { role: "STAFF" } },
       select: {
         title: true,
         user: {

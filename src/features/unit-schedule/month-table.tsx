@@ -38,7 +38,8 @@ export function UnitMonthTable({
   /** The unit's active templates, in display order. */
   templates: UnitScheduleTemplate[];
   needRows: NeedRow<UnitScheduleTemplate>[];
-  onEditNeed: (target: NeedEditTarget) => void;
+  /** Omit to show the needed numbers read-only. */
+  onEditNeed?: (target: NeedEditTarget) => void;
   renderCell: (member: UnitScheduleMember, day: string) => ReactNode;
   renderName?: (member: UnitScheduleMember) => ReactNode;
 }) {
@@ -194,9 +195,9 @@ export function UnitMonthTable({
                             key={d}
                             cell={cell}
                             label={`${template.label} ${STAFFING_ROLE_LABEL[r.role]} on ${formatDayKey(d)}`}
-                            editable={d >= today}
+                            editable={!!onEditNeed && d >= today}
                             today={d === today}
-                            onEdit={() => onEditNeed({ template, role: r.role, date: d, cell })}
+                            onEdit={() => onEditNeed?.({ template, role: r.role, date: d, cell })}
                           />
                         );
                       })}

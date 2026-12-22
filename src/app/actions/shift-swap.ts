@@ -11,7 +11,7 @@ import { evaluateReceivingEligibility, type EligibilityShift } from "@/lib/shift
 import {
   notifyTargetOfShiftSwapRequest,
   notifyRequesterOfShiftSwapAccepted,
-  notifyAdminsOfShiftSwapPendingApproval,
+  notifyApproversOfShiftSwap,
   notifyRequesterOfShiftSwapRejected,
 } from "@/lib/notifications";
 import { revalidatePath } from "next/cache";
@@ -465,7 +465,8 @@ export async function acceptShiftSwapRequest(requestId: string): Promise<Respond
     kind: request.kind,
     shiftDateLabel,
   });
-  await notifyAdminsOfShiftSwapPendingApproval({
+  await notifyApproversOfShiftSwap({
+    departmentId: request.giveShift.departmentId,
     requesterName: request.requester.name,
     targetName: targetUser?.name ?? "a colleague",
     kind: request.kind,

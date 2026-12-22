@@ -20,7 +20,7 @@ export default async function SchedulePlannerIndexPage() {
       code: true,
       iconKey: true,
       schedulePlans: { where: { status: "DRAFT" }, select: { firstMonth: true, lastMonth: true } },
-      _count: { select: { memberships: true } },
+      _count: { select: { memberships: { where: { user: { role: "STAFF" } } } } },
     },
   });
 
