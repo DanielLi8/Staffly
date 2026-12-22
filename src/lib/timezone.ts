@@ -1,17 +1,20 @@
 /** Hospital scheduling timezone. Keep this explicit; do not rely on process TZ. */
 export const HOSPITAL_TIME_ZONE = "America/New_York";
 
+/** Built once: constructing a formatter is far slower than using it, and the rule checker calls this thousands of times per draft. */
+const partsFormat = new Intl.DateTimeFormat("en-US", {
+  timeZone: HOSPITAL_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
 const parts = (date: Date | string) =>
   Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: HOSPITAL_TIME_ZONE,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    })
+    partsFormat
       .formatToParts(new Date(date))
       .filter(({ type }) => type !== "literal")
       .map(({ type, value }) => [type, value])
