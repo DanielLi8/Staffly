@@ -25,7 +25,7 @@ afterAll(async () => {
 
 function upload(name: string, bytes: Uint8Array): FormData {
   const form = new FormData();
-  form.set("file", new File([bytes], name));
+  form.set("file", new File([new Uint8Array(bytes)], name));
   return form;
 }
 

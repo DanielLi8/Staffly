@@ -16,9 +16,10 @@ import { as, cleanup, createFixtures, createShift, ROUNDS, wins, type RaceFixtur
 /**
  * Callout cascade races against real Postgres (R5-R7, R16 in the plan): Stop
  * vs Advance, two Advances, the engine and a scheduler dispatching at once, and
- * the past-start reminder. The fixture workers share a department and declared
- * no availability, so the cascade's tier 2 is exactly them (tier 1 and 3 are
- * empty unless a test adds availability); in-app outreach is a Notification
+ * the past-start reminder. The fixture workers are taken out of the shift's
+ * department and hold no other shifts, so the cascade's tier 2 (other units,
+ * straight time) is exactly them, and tiers 1 and 3 are empty unless a test
+ * puts them back in the department; in-app outreach is a Notification
  * per contacted worker, which is what "contacted twice" is counted by.
  */
 
@@ -26,6 +27,7 @@ let f: RaceFixtures;
 
 beforeAll(async () => {
   f = await createFixtures("cascade");
+  await db.departmentMembership.deleteMany({ where: { departmentId: f.departmentId } });
 });
 
 afterAll(async () => {
@@ -135,17 +137,12 @@ describe("R7: the same tier dispatched twice at once (engine retry, concurrent a
   });
 
   it("the held-back opening tier goes out exactly once when two callers dispatch it", async () => {
-    // Make the fixture workers tier 1 (available) so tier 1 is not skipped.
+    // Put the fixture workers in the shift's unit (tier 1) so tier 1 is not skipped.
+    await db.departmentMembership.createMany({
+      data: f.workers.map((w) => ({ departmentId: f.departmentId, userId: w.id, title: "RN" })),
+    });
     for (let round = 0; round < ROUNDS; round++) {
       const shift = await runningCampaign({ tier1DispatchAt: new Date(Date.now() - 1000) });
-      await db.availability.createMany({
-        data: f.workers.map((w) => ({
-          userId: w.id,
-          startsAt: shift.startsAt,
-          endsAt: shift.endsAt,
-          status: "AVAILABLE" as const,
-        })),
-      });
       const engine = { actorId: f.sarah.id, automatic: true };
 
       await Promise.all([dispatchOpeningTier(shift.id, engine), dispatchOpeningTier(shift.id, engine)]);
@@ -153,8 +150,8 @@ describe("R7: the same tier dispatched twice at once (engine retry, concurrent a
       expect(await db.shiftActivity.count({ where: { shiftId: shift.id, action: "CALLOUT_TIER1_SENT" } })).toBe(1);
       expect(await campaignOf(shift.id)).toMatchObject({ currentTier: 1, tier1DispatchAt: null });
       expect(await contacts(shift.id)).toBe(f.workers.length);
-      await db.availability.deleteMany({ where: { userId: { in: f.workers.map((w) => w.id) } } });
     }
+    await db.departmentMembership.deleteMany({ where: { departmentId: f.departmentId } });
   });
 });
 
