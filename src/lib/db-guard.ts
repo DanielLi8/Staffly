@@ -18,10 +18,11 @@ export class Rollback<R> extends Error {
  * to its result rather than rejecting. Any other error still rejects.
  */
 export async function guardedTransaction<T, R>(
-  fn: (tx: Prisma.TransactionClient) => Promise<T>
+  fn: (tx: Prisma.TransactionClient) => Promise<T>,
+  options?: { timeout?: number; maxWait?: number }
 ): Promise<{ ok: true; value: T } | { ok: false; result: R }> {
   try {
-    return { ok: true, value: await db.$transaction(fn) };
+    return { ok: true, value: await db.$transaction(fn, options) };
   } catch (err) {
     if (err instanceof Rollback) return { ok: false, result: err.result as R };
     throw err;

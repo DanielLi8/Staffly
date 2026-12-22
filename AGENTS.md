@@ -150,6 +150,15 @@ This file is the project's committed home for project-intrinsic agent knowledge:
 - Topic access is `liveTopicAccess` (`src/lib/live/topics.ts`, pure): `admin-*` = ADMIN, `worker-*` = STAFF with shift topics scoped through `shiftListWhere`; anything else fails closed. A worker topic's revision must NEVER include other workers' bids (even an opaque string leaks "someone bid"). Worker/list topics are declared but have no revision source yet (the route 404s them) - add one in `liveRevision` when mounting them.
 - Tests: `tests/authz/live-topics.test.ts`, `tests/live/`, `tests/features/live-refresh.test.tsx`, `tests/db/live-revision.db.test.ts` (real Postgres; `pnpm test:db`, excluded from `pnpm test`, writes to `DATABASE_URL` so only point it at a disposable seeded DB - CI's e2e job runs it), and `e2e/late-bid-live.spec.ts` (the captain's late-bid scenario, incl. a signed inbound-SMS webhook; needs `TWILIO_AUTH_TOKEN` set to any value).
 
+## Schedule planner (rotations -> draft -> publish)
+
+- `/admin/departments/[id]/planner` (picker `/admin/schedule-planner`): each person's `StaffRotation` (1-12 weeks, default 6, day 0 always a Sunday) fills a `SchedulePlan` draft of 1-3 whole months (default 2); gaps are filled by hand; publishing creates the live shifts. Pure rules in `src/lib/schedule-planner/{rotation,period,fill}.ts`, writes in `store.ts`, actions in `src/app/actions/schedule-planner.ts`.
+- **A draft is `PlannedShift` rows, never `Shift` rows**, so no staff view, callout or count can leak it. There is one DRAFT per department and one draft shift per person per day.
+- Every draft shift goes through `evaluateAssignment` in the `PLANNING` context against live shifts in all units, other units' drafts and the rest of this draft. A rotation day that is blocked is skipped and reported, not forced. Saving a rotation while a draft is open redraws only that person's `fromRotation` shifts.
+- Publishing re-checks everything under the usual locks and is all or nothing: conflicts come back as a list and nothing is written. It sends one `SCHEDULE_POSTED` in-app notification per person.
+- Lock order: Department, then the `SchedulePlan` row, then `lockSchedules`, User, Shift. Any new write to a draft must go through `lockDraft`.
+- The planner and the unit schedule entry grid share `UnitMonthTable` and `grid-parts.tsx` in `src/features/unit-schedule/`. Tests: `tests/schedule-planner/`, `tests/db/schedule-planner.race.db.test.ts`, `e2e/schedule-planner.spec.ts`.
+
 ## Wording rules (QA pass)
 
 - A role has ONE name everywhere: the plain one ("Registered Nurse"), the same words `User.position` uses. `SHIFT_ROLES` (= the canonical position labels)/`canonicalRoleLabel`/`roleAbbreviation` in `src/lib/shifts/roles.ts`; `createShift` canonicalizes on write; abbreviations are derived (SMS only), never stored.

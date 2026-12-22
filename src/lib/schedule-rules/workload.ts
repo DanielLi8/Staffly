@@ -21,7 +21,7 @@ export const WORKLOAD_BLOCK_RULES: readonly ScheduleRule[] = ["OVERLAP"];
 
 /**
  * Warn, then let the admin proceed: short rest or a back-to-back double
- * (`REST_GAP`), reaching the pay-period overtime line (`PAY_PERIOD_HOURS`),
+ * (`REST_GAP`), passing the pay-period overtime line (`PAY_PERIOD_HOURS`),
  * and a long run of consecutive days (`CONSECUTIVE_DAYS`).
  */
 export const WORKLOAD_WARNING_RULES: readonly ScheduleRule[] = ["REST_GAP", "PAY_PERIOD_HOURS", "CONSECUTIVE_DAYS"];

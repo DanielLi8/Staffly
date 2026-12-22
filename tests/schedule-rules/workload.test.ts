@@ -62,7 +62,7 @@ describe("workloadCheck - the QA turnaround", () => {
   it("has no warnings with a full rest", () => {
     const result = check(candidate("2026-10-22", DAY), [evening]);
     expect(result).toMatchObject({ blocks: [], warnings: [] });
-    expect(result.payType.payPeriod).toEqual({ label: "Oct 18-31", hoursBefore: 8, hoursAfter: 16, overtimeLine: 75 });
+    expect(result.payType.payPeriod).toEqual({ label: "Oct 18-31", hoursBefore: 7.5, hoursAfter: 15, overtimeLine: 75 });
   });
 
   it("warns about a back-to-back double", () => {
@@ -73,11 +73,11 @@ describe("workloadCheck - the QA turnaround", () => {
 });
 
 describe("workloadCheck - hours and blocks", () => {
-  it("warns when the shift reaches the 75 h pay-period line, capitalising the pay-type reason", () => {
-    // 6 x 12 h = 72 h already; an 8 h Day makes 80.
+  it("warns when the shift passes the 75 h pay-period line, capitalising the pay-type reason", () => {
+    // 6 x 11.5 paid h = 69 h already; an 8 h Day (7.5 paid) makes 76.5.
     const result = check(candidate("2026-10-31", DAY), everyOtherDay12h(6));
-    expect(result.warnings.map((w) => w.message)).toEqual(["Would reach 80 h of 75 h - pay period Oct 18-31"]);
-    expect(result.payType).toMatchObject({ payType: "OVERTIME", overtimeHours: 5 });
+    expect(result.warnings.map((w) => w.message)).toEqual(["Would reach 76.5 h of 75 h - pay period Oct 18-31"]);
+    expect(result.payType).toMatchObject({ payType: "OVERTIME", overtimeHours: 1.5 });
   });
 
   it("warns about a seventh consecutive day", () => {

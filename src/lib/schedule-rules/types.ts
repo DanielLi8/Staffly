@@ -90,16 +90,15 @@ export interface PayTypeClassification {
   /** "Straight time" | "Overtime". */
   label: string;
   /**
-   * Overtime hours this shift adds: the whole shift when it is a back-to-back
-   * double, otherwise the hours it takes the person past the pay-period line
-   * (0 when it lands exactly on the line - still overtime, since reaching the
-   * line counts).
+   * Overtime hours this shift adds: the whole shift when it leaves too little
+   * rest (or is a back-to-back double), otherwise the paid hours it takes the
+   * person past the pay-period line.
    */
   overtimeHours: number;
   /**
    * Why, in words; the first one is the headline. Straight time:
-   * ["40 → 48 h of 75 h - pay period Oct 18-31"]. Overtime: one entry per
-   * cause, e.g. "would reach 80 h of 75 h - pay period Oct 18-31",
+   * ["37.5 → 45 h of 75 h - pay period Oct 18-31"]. Overtime: one entry per
+   * cause, e.g. "would reach 82.5 h of 75 h - pay period Oct 18-31",
    * "back-to-back double after Day 07-15 Mon Oct 26".
    */
   reasons: string[];
