@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   canViewLocationSchedule,
   locationScheduleShiftWhere,
+  locationScheduleOpenShiftWhere,
   type Actor,
 } from "@/lib/authz";
 
@@ -69,5 +70,18 @@ describe("locationScheduleShiftWhere", () => {
     const range = { gte: new Date("2026-08-10T00:00:00Z"), lt: new Date("2026-08-17T00:00:00Z") };
     expect(locationScheduleShiftWhere(ER, range).departmentId).toBe(ER);
     expect(locationScheduleShiftWhere(ICU, range).departmentId).toBe(ICU);
+  });
+});
+
+describe("locationScheduleOpenShiftWhere", () => {
+  it("scopes to the department and range, and only posted shifts nobody holds", () => {
+    const gte = new Date("2026-08-10T00:00:00Z");
+    const lt = new Date("2026-08-17T00:00:00Z");
+    expect(locationScheduleOpenShiftWhere(ER, { gte, lt })).toEqual({
+      departmentId: ER,
+      startsAt: { gte, lt },
+      status: "OPEN",
+      assignedWorkerId: null,
+    });
   });
 });

@@ -8,7 +8,8 @@ interface AvatarProps {
 }
 
 const sizeMap = {
-  sm: "w-7 h-7 text-xs",
+  // 13px so two wide initials ("MW") stay inside the 28px circle.
+  sm: "w-7 h-7 text-2xs tracking-tight",
   md: "w-9 h-9 text-sm",
   lg: "w-11 h-11 text-base",
 };

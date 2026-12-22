@@ -121,9 +121,22 @@ export default async function WorkerLocationSchedulePage({
       />
 
       {view === "month" ? (
-        <LocationScheduleMonthHeatmap days={days} rows={result.rows} dayHref={(d) => scheduleHref(selected.id, d, "day")} />
+        <LocationScheduleMonthHeatmap
+          days={days}
+          rows={result.rows}
+          today={result.today}
+          openByDay={result.openByDay}
+          needs={result.needs}
+          dayHref={(d) => scheduleHref(selected.id, d, "day")}
+        />
       ) : (
-        <LocationScheduleGrid days={days} rows={result.rows} />
+        <LocationScheduleGrid
+          days={days}
+          rows={result.rows}
+          today={result.today}
+          openByDay={result.openByDay}
+          needs={result.needs}
+        />
       )}
     </div>
   );

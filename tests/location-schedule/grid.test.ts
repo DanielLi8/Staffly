@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildLocationScheduleGrid, type GridShift, type RosterMember } from "@/lib/location-schedule/grid";
+import { buildLocationScheduleGrid, openShiftsByDay, type GridShift, type RosterMember } from "@/lib/location-schedule/grid";
 
 // All times below are hospital-timezone (America/New_York) wall-clock times,
 // expressed as UTC instants for a fixed January date (EST, UTC-5), matching
@@ -67,5 +67,18 @@ describe("buildLocationScheduleGrid", () => {
     for (const bucket of Array.from(rows[0].cellsByDay.values())) {
       expect(bucket).toEqual([]);
     }
+  });
+});
+
+describe("openShiftsByDay", () => {
+  it("buckets open, unheld shifts by the day they start, by start time, and nothing else", () => {
+    const night = { ...shift("o2", ny(10, 23), ny(11, 7), null), status: "OPEN" };
+    const day = { ...shift("o1", ny(10, 7), ny(10, 15), null), status: "OPEN" };
+    const assigned = shift("a1", ny(10, 7), ny(10, 15), "w1");
+    const sickCall = { ...shift("s1", ny(11, 7), ny(11, 15), "w1"), status: "SICK_CALL" };
+    const map = openShiftsByDay([night, assigned, day, sickCall], days);
+    expect(map.get("2026-01-10")?.map((s) => s.id)).toEqual(["o1", "o2"]);
+    expect(map.get("2026-01-11")).toEqual([]);
+    expect(map.get("2026-01-12")).toEqual([]);
   });
 });
