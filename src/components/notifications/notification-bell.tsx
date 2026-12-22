@@ -185,7 +185,15 @@ function NotificationItem({
               {notification.shift?.title}. {closed.note}
             </p>
           ) : (
-            <p className="text-xs text-neutral-500 mt-0.5 line-clamp-2">{notification.message}</p>
+            // A denial ends with the manager's reason, which is shown nowhere else to staff: never cut it.
+            <p
+              className={cn(
+                "text-xs text-neutral-500 mt-0.5",
+                notification.type === "SWAP_DENIED" ? "whitespace-pre-line break-words" : "line-clamp-2"
+              )}
+            >
+              {notification.message}
+            </p>
           )}
           <p className="text-xs text-neutral-500 mt-1">{formatRelative(notification.createdAt)}</p>
         </div>

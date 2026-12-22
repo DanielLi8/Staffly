@@ -42,6 +42,7 @@ export function ShiftSwapPanel({ kind, onClose }: { kind: ShiftSwapKind; onClose
 
   const [targetUserId, setTargetUserId] = useState<string | null>(null);
   const [targetUserName, setTargetUserName] = useState<string | null>(null);
+  const [overtimeWarning, setOvertimeWarning] = useState<string | null>(null);
   const [receiveShiftId, setReceiveShiftId] = useState<string | null>(null);
   const [receiveShiftRange, setReceiveShiftRange] = useState<{ startsAt: Date; endsAt: Date } | null>(null);
 
@@ -73,6 +74,7 @@ export function ShiftSwapPanel({ kind, onClose }: { kind: ShiftSwapKind; onClose
     setError(null);
     setTargetUserId(null);
     setTargetUserName(null);
+    setOvertimeWarning(null);
     setReceiveShiftId(null);
     setReceiveShiftRange(null);
 
@@ -111,6 +113,7 @@ export function ShiftSwapPanel({ kind, onClose }: { kind: ShiftSwapKind; onClose
     if (!row.eligible) return;
     setTargetUserId(row.userId);
     setTargetUserName(row.userName);
+    setOvertimeWarning(row.warning);
     setReceiveShiftId(row.shiftId);
     setReceiveShiftRange({ startsAt: row.startsAt, endsAt: row.endsAt });
     setStep(3);
@@ -120,6 +123,7 @@ export function ShiftSwapPanel({ kind, onClose }: { kind: ShiftSwapKind; onClose
     if (!row.eligible) return;
     setTargetUserId(row.userId);
     setTargetUserName(row.userName);
+    setOvertimeWarning(row.warning);
     setStep(3);
   }
 
@@ -249,11 +253,12 @@ export function ShiftSwapPanel({ kind, onClose }: { kind: ShiftSwapKind; onClose
                         <CandidateRow
                           key={row.shiftId}
                           eligible={row.eligible}
+                          warning={row.warning}
                           onClick={() => pickSwapCandidate(row)}
                           name={row.userName}
                           detail={
                             row.eligible
-                              ? `${formatShiftRange(row.startsAt, row.endsAt)}, eligible`
+                              ? `${formatShiftRange(row.startsAt, row.endsAt)}${row.warning ? "" : ", eligible"}`
                               : `${formatShiftRange(row.startsAt, row.endsAt)}: ${row.blockedReason}`
                           }
                           actionLabel="Select"
@@ -287,6 +292,7 @@ export function ShiftSwapPanel({ kind, onClose }: { kind: ShiftSwapKind; onClose
                   <CandidateRow
                     key={row.userId}
                     eligible={row.eligible}
+                    warning={row.warning}
                     onClick={() => pickGiveawayCandidate(row)}
                     name={row.userName}
                     detail={row.eligible ? row.position ?? "eligible" : row.blockedReason ?? "not eligible"}
@@ -314,6 +320,11 @@ export function ShiftSwapPanel({ kind, onClose }: { kind: ShiftSwapKind; onClose
                       />
                     ) : (
                       <SummaryRow label="Offered to" detail={targetUserName ?? ""} />
+                    )}
+                    {overtimeWarning && (
+                      <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+                        {targetUserName} {overtimeWarning}. You can still send this, and your manager will decide.
+                      </p>
                     )}
                   </div>
                 </>
@@ -383,12 +394,15 @@ function PayPeriodPill({ start, end }: { start: Date; end: Date }) {
 
 function CandidateRow({
   eligible,
+  warning,
   onClick,
   name,
   detail,
   actionLabel,
 }: {
   eligible: boolean;
+  /** Still selectable, shown in amber under the detail line. */
+  warning: string | null;
   onClick: () => void;
   name: string;
   detail: string;
@@ -401,7 +415,11 @@ function CandidateRow({
       onClick={onClick}
       className={cn(
         "w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors",
-        eligible ? "bg-emerald-50 hover:bg-emerald-100 cursor-pointer" : "bg-neutral-100 opacity-80 cursor-not-allowed"
+        !eligible
+          ? "bg-neutral-100 opacity-80 cursor-not-allowed"
+          : warning
+            ? "bg-amber-50 hover:bg-amber-100 cursor-pointer"
+            : "bg-emerald-50 hover:bg-emerald-100 cursor-pointer"
       )}
     >
       <span className="w-7 h-7 rounded-full bg-primary-100 text-primary-700 text-2xs font-extrabold flex items-center justify-center shrink-0">
@@ -414,9 +432,15 @@ function CandidateRow({
       </span>
       <span className="flex-1 min-w-0">
         <p className="text-xs font-semibold text-neutral-800 truncate">{name}</p>
-        <p className={cn("text-2xs truncate", eligible ? "text-emerald-700 font-semibold" : "text-accent-700 font-semibold")}>
+        <p
+          className={cn(
+            "text-2xs truncate font-semibold",
+            !eligible ? "text-accent-700" : warning ? "text-neutral-600" : "text-emerald-700"
+          )}
+        >
           {detail}
         </p>
+        {warning && <p className="text-2xs font-semibold text-amber-800">{warning}</p>}
       </span>
       {eligible && (
         <span className="text-2xs font-bold bg-primary-700 text-white rounded px-1.5 py-0.5 shrink-0">
