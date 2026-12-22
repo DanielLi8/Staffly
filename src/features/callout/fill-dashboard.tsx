@@ -20,7 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ScrollAreaX } from "@/components/ui/scroll-area-x";
 import { cn } from "@/lib/utils";
-import { MAX_TIER } from "@/lib/callout/tiers";
+import { MAX_TIER, type Tier } from "@/lib/callout/tiers";
 import { isCampaignTerminal } from "@/lib/callout/decide";
 import { hospitalDate, hospitalDateTime, hospitalTime, hospitalTimeWithSeconds } from "@/lib/timezone";
 import type { ChannelAttempt, FillDashboard, StaffDecline } from "@/lib/callout/dashboard";
@@ -28,10 +28,10 @@ import type { Channel, CampaignStatus, DeliveryStatus } from "@prisma/client";
 import { LiveStatus } from "@/features/live/live-refresh";
 import { CascadeControls } from "./cascade-controls";
 
-const TIER_LABEL: Record<number, string> = {
-  1: "Available in department",
-  2: "Department, no availability set",
-  3: "Other departments",
+const TIER_LABEL: Record<Tier, string> = {
+  1: "This unit, straight time",
+  2: "Other units, straight time",
+  3: "Overtime, all units",
 };
 
 // A stopped callout is not an alarm (bidding carries on), so it stays out of

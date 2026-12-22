@@ -87,13 +87,15 @@ const POOL: FakeStaff[] = [
     departmentIds: ["dept-er"],
     availabilities: [{ startsAt: SHIFT_START, endsAt: SHIFT_END, status: "AVAILABLE" }],
   }),
-  staff({ id: "tier2-nurse", name: "Tom Lee", departmentIds: ["dept-er"] }),
+  staff({ id: "tier2-nurse", name: "Tom Lee", departmentIds: ["dept-icu"] }),
   staff({
     id: "tier3-nurse",
     name: "David Kim",
     phone: "+14165550103",
     phoneVerifiedAt: VERIFIED,
     departmentIds: ["dept-icu"],
+    // Finished a shift 8 h before this one starts, so it is overtime for them.
+    assigned: [{ startsAt: new Date(SHIFT_START.getTime() - 16 * 3_600_000), endsAt: new Date(SHIFT_START.getTime() - 8 * 3_600_000) }],
   }),
 ];
 

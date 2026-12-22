@@ -32,7 +32,10 @@ interface BidFormProps {
     durationScope?: "FULL" | "PARTIAL";
     partialStartsAt?: Date | string | null;
     partialEndsAt?: Date | string | null;
+    straightTimeAgreedAt?: Date | string | null;
   } | null;
+  /** This shift would be overtime for them: offer the straight-time agreement. */
+  isOvertime?: boolean;
   /** From `bidAcceptance` - the same rule `submitBid` enforces. */
   acceptance: BidAcceptance;
   positionMismatch: boolean;
@@ -62,6 +65,7 @@ export function BidForm({
   acceptance,
   positionMismatch,
   decline,
+  isOvertime = false,
 }: BidFormProps) {
   const shiftStart = useMemo(() => new Date(shiftStartsAtIso), [shiftStartsAtIso]);
   const shiftEnd = useMemo(() => new Date(shiftEndsAtIso), [shiftEndsAtIso]);
@@ -84,6 +88,7 @@ export function BidForm({
   });
 
   const [note, setNote] = useState(existingBid?.note ?? "");
+  const [straightTime, setStraightTime] = useState(Boolean(existingBid?.straightTimeAgreedAt));
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [isPending, startTransition] = useTransition();
@@ -131,6 +136,7 @@ export function BidForm({
           partialStartsAt:
             durationScope === "PARTIAL" ? parseLocalToIso(partialStart) : undefined,
           partialEndsAt: durationScope === "PARTIAL" ? parseLocalToIso(partialEnd) : undefined,
+          agreesToStraightTime: isOvertime && straightTime,
         });
         if (!result.ok) {
           setError(result.error);
@@ -332,6 +338,28 @@ export function BidForm({
           className="mt-1"
         />
       </div>
+
+      {isOvertime && (
+        <label className="flex items-start gap-3 rounded-lg border border-neutral-200 p-3">
+          <input
+            type="checkbox"
+            checked={straightTime}
+            onChange={(e) => setStraightTime(e.target.checked)}
+            disabled={isPending}
+            aria-describedby="straight-time-hint"
+            className="mt-0.5 h-5 w-5 shrink-0 rounded border-neutral-300 text-primary-700 focus-visible:ring-2 focus-visible:ring-primary-500"
+          />
+          <span>
+            <span className="block text-sm font-medium text-neutral-900">
+              I agree to work this shift at straight time (optional)
+            </span>
+            <span id="straight-time-hint" className="block text-xs text-neutral-600 mt-0.5">
+              This shift is overtime for you. If you tick this, staffing can pay it at your regular rate instead, and
+              your agreement is kept on record. Leave it blank to bid for overtime pay.
+            </span>
+          </span>
+        </label>
+      )}
 
       <div className="flex flex-col sm:flex-row gap-3 pt-1">
         {!existingBid ? (

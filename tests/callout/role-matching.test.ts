@@ -14,13 +14,18 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const findManyMock = vi.fn();
 vi.mock("@/lib/db", () => ({
-  db: { user: { findMany: (...args: unknown[]) => findManyMock(...args) } },
+  db: {
+    user: { findMany: (...args: unknown[]) => findManyMock(...args) },
+    shift: { findMany: async () => [] },
+  },
 }));
 
 import { loadTierCandidates } from "@/lib/callout/campaign";
 import { buildTierRoster } from "@/lib/callout/tiers";
 
 const SHIFT = {
+  id: "shift-1",
+  hospitalId: null,
   departmentId: "dept-er",
   startsAt: new Date("2026-08-12T11:00:00Z"),
   endsAt: new Date("2026-08-12T19:00:00Z"),
@@ -46,6 +51,7 @@ function dbUser(overrides: {
     phone: null,
     phoneVerifiedAt: null,
     position: overrides.position,
+    seniorityHours: null,
     seniorityRank: null,
     hireDate: null,
     departmentMemberships: (overrides.departmentIds ?? ["dept-er"]).map((departmentId) => ({

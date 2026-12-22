@@ -20,7 +20,7 @@ import { dispatchOutreach, loadOutreachShift } from "@/lib/outreach";
 import type { OutreachRecipient, OutreachShift } from "@/lib/outreach/types";
 import { notifySchedulerOfCallout } from "@/lib/notifications";
 import { isInngestConfigured, sendCalloutEvent } from "@/lib/inngest/client";
-import { buildTierRoster, nextTier, MAX_TIER, type Tier, type TierCandidate } from "./tiers";
+import { buildTierRoster, nextTier, MAX_TIER, TIER_SUMMARY, type Tier, type TierCandidate } from "./tiers";
 import {
   decideNextStep,
   isCampaignTerminal,
@@ -28,6 +28,7 @@ import {
   type CampaignState,
 } from "./decide";
 import { positionMatchesRole } from "@/lib/shifts/role-match";
+import { checkWorkloads, workloadShiftSelect, type WorkloadShift } from "@/lib/shifts/workload";
 
 /**
  * How long a freshly posted shift sits before ANY outreach leaves the building.
@@ -142,15 +143,13 @@ export function toCampaignState(campaign: {
  * Load the callout candidate pool for a shift: every STAFF user whose
  * clinical position qualifies them for the shift's required role (see
  * `positionMatchesRole` - a Lead RN/Team Lead tag never affects this, only
- * `position` does), with their department memberships and only the
- * availability windows that could touch the shift. Tier assignment itself is
- * left to the pure targeting module.
+ * `position` does), with their department memberships, the availability
+ * windows that could touch the shift, and whether it would be straight time or
+ * overtime for them right now. Anyone already working at that time is left
+ * out: they can't be awarded it. Tier assignment itself is left to the pure
+ * targeting module.
  */
-export async function loadTierCandidates(shift: {
-  startsAt: Date;
-  endsAt: Date;
-  roleNeeded: string;
-}): Promise<(TierCandidate & OutreachRecipient)[]> {
+export async function loadTierCandidates(shift: WorkloadShift): Promise<(TierCandidate & OutreachRecipient)[]> {
   const staff = await db.user.findMany({
     // A deactivated account is never called out.
     where: { role: "STAFF", deactivatedAt: null },
@@ -161,6 +160,7 @@ export async function loadTierCandidates(shift: {
       phone: true,
       phoneVerifiedAt: true,
       position: true,
+      seniorityHours: true,
       seniorityRank: true,
       hireDate: true,
       departmentMemberships: { select: { departmentId: true } },
@@ -171,18 +171,28 @@ export async function loadTierCandidates(shift: {
     },
   });
 
-  return staff
-    .filter((u) => positionMatchesRole(u.position, shift.roleNeeded))
+  const qualified = staff.filter((u) => positionMatchesRole(u.position, shift.roleNeeded));
+  const workloads = await checkWorkloads(
+    db,
+    shift,
+    qualified.map((u) => ({ userId: u.id, position: u.position })),
+    "AWARD"
+  );
+
+  return qualified
+    .filter((u) => workloads.get(u.id)!.blocks.length === 0)
     .map((u) => ({
       id: u.id,
       name: u.name,
       email: u.email,
       phone: u.phone,
       phoneVerifiedAt: u.phoneVerifiedAt,
+      seniorityHours: u.seniorityHours,
       seniorityRank: u.seniorityRank,
       hireDate: u.hireDate,
       departmentIds: u.departmentMemberships.map((m) => m.departmentId),
       availabilities: u.availabilities,
+      payType: workloads.get(u.id)!.payType.payType,
     }));
 }
 
@@ -209,7 +219,7 @@ interface TierRecipients {
 async function loadTierRecipients(shiftId: string, tier: Tier): Promise<TierRecipients | null> {
   const shift = await db.shift.findUnique({
     where: { id: shiftId },
-    select: { id: true, departmentId: true, startsAt: true, endsAt: true, roleNeeded: true },
+    select: workloadShiftSelect,
   });
   if (!shift) return null;
 
@@ -221,11 +231,14 @@ async function loadTierRecipients(shiftId: string, tier: Tier): Promise<TierReci
   // Whoever already said no (any channel - see recordDecline) is never
   // contacted about this shift again, and a worker who called in sick is never
   // paged for the shift posted to cover them.
-  const [declines, sickCall] = await Promise.all([
+  // Someone contacted in another tier (or by hand, tier 0) is not contacted
+  // again if their schedule, and so their tier, changed since.
+  const [declines, sickCall, contacted] = await Promise.all([
     db.shiftDecline.findMany({ where: { shiftId }, select: { userId: true } }),
     db.sickCall.findUnique({ where: { coverShiftId: shiftId }, select: { workerId: true } }),
+    db.outreachAttempt.findMany({ where: { shiftId, tier: { not: tier } }, select: { userId: true } }),
   ]);
-  const excluded = new Set(declines.map((d) => d.userId));
+  const excluded = new Set([...declines, ...contacted].map((row) => row.userId));
   if (sickCall) excluded.add(sickCall.workerId);
   return { outreachShift, recipients: roster[tier].filter((r) => !excluded.has(r.id)) };
 }
@@ -374,7 +387,7 @@ export async function dispatchOpeningTier(
     {
       actorId: actor.actorId,
       action: "CALLOUT_TIER1_SENT",
-      details: `Tier 1 callout opened to ${targeted} available department staff.`,
+      details: `Tier 1 callout opened to ${targeted} department staff at straight time.`,
     }
   );
   if (!claimed) {
@@ -454,8 +467,8 @@ export async function advanceCampaignTier(
       action: "CALLOUT_ESCALATED",
       details:
         targeted === 0
-          ? `Tier ${target} had no candidates; widening further.`
-          : `${actor.automatic ? "Auto-escalated" : "Escalated"} to tier ${target}; ${targeted} staff contacted.`,
+          ? `Tier ${target} (${TIER_SUMMARY[target]}) had no candidates; widening further.`
+          : `${actor.automatic ? "Auto-escalated" : "Escalated"} to tier ${target} (${TIER_SUMMARY[target]}); ${targeted} staff contacted.`,
     }
   );
   if (!moved) return lostRace(shiftId);

@@ -32,6 +32,7 @@ export default async function StaffMemberPage({ params }: { params: { id: string
         position: true,
         department: true,
         hireDate: true,
+        seniorityHours: true,
         seniorityRank: true,
         phone: true,
         phoneVerifiedAt: true,
@@ -106,6 +107,7 @@ export default async function StaffMemberPage({ params }: { params: { id: string
           userId={user.id}
           expectedUpdatedAt={user.updatedAt.toISOString()}
           departments={departments}
+          seniorityHours={user.seniorityHours}
           phoneVerified={Boolean(user.phoneVerifiedAt)}
           legacyPosition={user.position && !isCanonicalPosition(user.position) ? user.position : null}
           initial={{

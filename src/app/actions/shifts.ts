@@ -19,6 +19,7 @@ import { describeShiftConflict } from "@/lib/shifts/conflict";
 import { canCancelShift } from "@/lib/shift-status";
 import { confirmedWarningsNote, unconfirmedWarnings, type WorkloadIssue } from "@/lib/schedule-rules";
 import { checkWorkload, lockSchedules, workloadShiftSelect } from "@/lib/shifts/workload";
+import { awardPayNote } from "@/lib/shifts/award-pay";
 import { SHIFT_ROLES, canonicalRoleLabel } from "@/lib/shifts/roles";
 
 const createShiftSchema = z.object({
@@ -167,7 +168,8 @@ type AwardRollback =
   | { kind: "BID" }
   | { kind: "DEACTIVATED" }
   | { kind: "BLOCKED"; issues: WorkloadIssue[] }
-  | { kind: "WARNINGS"; warnings: WorkloadIssue[] };
+  | { kind: "WARNINGS"; warnings: WorkloadIssue[] }
+  | { kind: "NO_AGREEMENT" };
 
 const confirmedWarningsSchema = z.array(z.string().max(1000)).max(20);
 
@@ -184,10 +186,14 @@ const confirmedWarningsSchema = z.array(z.string().max(1000)).max(20);
  *
  * Rest and hours (`checkWorkload`): the worker's schedule is locked first, so
  * the check sees every other award to them that committed before this one. A
- * true overlap refuses the award. A short turnaround or reaching the
+ * true overlap refuses the award. A short turnaround or passing the
  * pay-period overtime line refuses it only until the admin confirms those
  * exact warnings (`confirmedWarnings`, the warnings' keys); the confirmed
  * warnings go into the activity log and the worker's notification.
+ *
+ * Pay: an overtime award is paid as overtime unless `payAsStraightTime` is set
+ * AND the worker agreed to straight time on their own bid. Either way the
+ * outcome is stored on the bid (`awardedPayType`) and in the activity log.
  *
  * Failures are returned, never thrown: a thrown Server Action error renders as
  * an opaque digest in production (issue #7).
@@ -195,14 +201,15 @@ const confirmedWarningsSchema = z.array(z.string().max(1000)).max(20);
 export async function assignWorker(
   shiftId: string,
   workerId: string,
-  confirmedWarnings: string[] = []
+  confirmedWarnings: string[] = [],
+  payAsStraightTime = false
 ): Promise<AssignWorkerResult> {
   const session = await requireAuth("ADMIN");
   const confirmed = confirmedWarningsSchema.safeParse(confirmedWarnings);
   if (!confirmed.success) return { ok: false, error: "Something went wrong. Refresh the page and try again." };
 
   const outcome = await guardedTransaction<
-    { shift: Shift & { bids: { workerId: string }[] }; warnings: WorkloadIssue[] },
+    { shift: Shift & { bids: { workerId: string }[] }; warnings: WorkloadIssue[]; payNotice: string },
     AwardRollback
   >(async (tx) => {
     await lockSchedules(tx, [workerId]);
@@ -231,6 +238,26 @@ export async function assignWorker(
       throw new Rollback<AwardRollback>({ kind: "WARNINGS", warnings: check.warnings });
     }
 
+    // Overtime becomes straight time only on the worker's own recorded
+    // agreement. Their bid row is locked by the update above, so it can't be
+    // taken back between this read and the commit.
+    const overtime = check.payType.payType === "OVERTIME";
+    const { straightTimeAgreedAt } = await tx.shiftBid.findUniqueOrThrow({
+      where: { shiftId_workerId: { shiftId, workerId } },
+      select: { straightTimeAgreedAt: true },
+    });
+    const override = overtime && payAsStraightTime === true;
+    if (override && !straightTimeAgreedAt) throw new Rollback<AwardRollback>({ kind: "NO_AGREEMENT" });
+    const pay = awardPayNote({
+      workerName: worker?.name ?? "The worker",
+      payType: check.payType,
+      agreedAt: override ? straightTimeAgreedAt : null,
+    });
+    await tx.shiftBid.update({
+      where: { shiftId_workerId: { shiftId, workerId } },
+      data: { awardedPayType: overtime && !override ? "OVERTIME" : "STRAIGHT" },
+    });
+
     await tx.shiftBid.updateMany({
       where: { shiftId, workerId: { not: workerId } },
       data: { status: "NOT_SELECTED" },
@@ -240,7 +267,7 @@ export async function assignWorker(
         shiftId,
         actorId: session.user.id,
         action: "WORKER_ASSIGNED",
-        details: `Assigned to ${worker?.name ?? "a worker"}.${confirmedWarningsNote(check.warnings)}`,
+        details: `Assigned to ${worker?.name ?? "a worker"}.${confirmedWarningsNote(check.warnings)} ${pay.activity}`,
       },
     });
     // Read back inside the transaction: the bidder set is exactly the one
@@ -250,7 +277,7 @@ export async function assignWorker(
       where: { id: shiftId },
       include: { bids: { select: { workerId: true } } },
     });
-    return { shift, warnings: check.warnings };
+    return { shift, warnings: check.warnings, payNotice: pay.notice };
   });
 
   if (!outcome.ok) {
@@ -263,6 +290,13 @@ export async function assignWorker(
       const worker = await db.user.findUnique({ where: { id: workerId }, select: { name: true } });
       return { ok: false, error: `${worker?.name ?? "This worker"} just withdrew their bid, so they can't be awarded this shift.` };
     }
+    if (failure.kind === "NO_AGREEMENT") {
+      const worker = await db.user.findUnique({ where: { id: workerId }, select: { name: true } });
+      return {
+        ok: false,
+        error: `${worker?.name ?? "This worker"} hasn't agreed to work this shift at straight time, so it can only be awarded as overtime.`,
+      };
+    }
     if (failure.kind === "BLOCKED") {
       return { ok: false, error: `Can't award this shift: ${failure.issues.map((i) => i.message).join("; ")}.` };
     }
@@ -271,7 +305,7 @@ export async function assignWorker(
     }
     return { ok: false, error: await describeShiftConflict(shiftId) };
   }
-  const { shift, warnings } = outcome.value;
+  const { shift, warnings, payNotice } = outcome.value;
 
   // The shift is filled, so the cascade must stop widening immediately.
   await markCampaignFilled(shiftId, { actorId: session.user.id });
@@ -281,6 +315,7 @@ export async function assignWorker(
     selectedWorkerId: workerId,
     allBidderIds: shift.bids.map((b) => b.workerId),
     selectedWarnings: warnings.map((w) => w.message),
+    selectedPayNotice: payNotice,
   });
 
   revalidatePath(`/admin/shifts/${shiftId}`);

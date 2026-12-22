@@ -13,13 +13,15 @@ export const inAppChannel: OutreachChannel = {
     return true;
   },
   async send({ shift, recipient }: OutreachContext) {
-        const when = hospitalDateTime(shift.startsAt);
+    const when = hospitalDateTime(shift.startsAt);
     await db.notification.create({
       data: {
         userId: recipient.id,
         type: "NEW_SHIFT",
         title: "New Shift Available",
-        message: `A new callout shift (${shift.title}) is available on ${when}.`,
+        message: `A new callout shift (${shift.title}) is available on ${when}.${
+          recipient.payType === "OVERTIME" ? " It would be overtime for you." : ""
+        }`,
         shiftId: shift.id,
       },
     });

@@ -72,9 +72,28 @@ describe("awarding into a short turnaround", () => {
     expect(second).toEqual({ ok: true });
 
     const activity = await db.shiftActivity.findFirstOrThrow({ where: { shiftId: day.id, action: "WORKER_ASSIGNED" } });
-    expect(activity.details).toBe(`Assigned to ${david.name}. Confirmed despite: ${warnings[0].message}.`);
+    expect(activity.details).toBe(`Assigned to ${david.name}. Confirmed despite: ${warnings[0].message}. Paid as overtime (${warnings[0].message}).`);
     const note = await db.notification.findFirstOrThrow({ where: { shiftId: day.id, userId: david.id, type: "BID_SELECTED" } });
     expect(note.message).toContain(`Heads up: ${warnings[0].message}.`);
+  });
+
+  it("pays overtime as straight time only when the worker agreed, and keeps the record", async () => {
+    const [, , nurse] = f.workers;
+    const { day } = await turnaroundPair({ eveningFor: nurse.id });
+    await bid(day.id, nurse.id);
+    const first = await as(f.sarah, () => assignWorker(day.id, nurse.id));
+    const keys = first.ok ? [] : first.warnings!.map((w) => w.key);
+
+    const refused = await as(f.sarah, () => assignWorker(day.id, nurse.id, keys, true));
+    expect(refused).toEqual({ ok: false, error: expect.stringContaining("hasn't agreed to work this shift at straight time") });
+    expect((await db.shift.findUniqueOrThrow({ where: { id: day.id } })).status).toBe("OPEN");
+
+    await db.shiftBid.updateMany({ where: { shiftId: day.id, workerId: nurse.id }, data: { straightTimeAgreedAt: new Date() } });
+    expect(await as(f.sarah, () => assignWorker(day.id, nurse.id, keys, true))).toEqual({ ok: true });
+    const awarded = await db.shiftBid.findFirstOrThrow({ where: { shiftId: day.id, workerId: nurse.id } });
+    expect(awarded).toMatchObject({ status: "SELECTED", awardedPayType: "STRAIGHT" });
+    const activity = await db.shiftActivity.findFirstOrThrow({ where: { shiftId: day.id, action: "WORKER_ASSIGNED" } });
+    expect(activity.details).toMatch(/Paid at straight time instead of overtime \(8 h rest after .*\): Worker C Race agreed to this on /);
   });
 
   it("never awards a true overlap, confirmed or not", async () => {

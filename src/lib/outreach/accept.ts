@@ -27,6 +27,12 @@ export interface SubmitBidInput {
   /** Only meaningful for PARTIAL bids; validated against the shift window. */
   partialStartsAt?: Date | null;
   partialEndsAt?: Date | null;
+  /**
+   * The worker agrees to be paid straight time although the shift is overtime
+   * for them. In-app only: a text or phone reply never carries it. Like the
+   * rest of the bid, the latest answer replaces the previous one.
+   */
+  agreesToStraightTime?: boolean;
 }
 
 export type SubmitBidResult =
@@ -117,6 +123,7 @@ export async function submitBid(input: SubmitBidInput): Promise<SubmitBidResult>
     durationScope: scopeEnum,
     partialStartsAt,
     partialEndsAt,
+    straightTimeAgreedAt: input.source === "IN_APP" && input.agreesToStraightTime ? new Date() : null,
     status: "PENDING" as const,
   };
 

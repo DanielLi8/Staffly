@@ -38,6 +38,7 @@ const pageTitles: TitleEntry[] = [
   { match: (p) => p.startsWith("/admin/shift-swaps"), title: "Shift Swaps" },
   { match: (p) => p.startsWith("/admin/call-history"), title: "Sick Call History" },
   { match: (p) => p === "/admin/workers/new", title: "Add Staff" },
+  { match: (p) => p === "/admin/workers/seniority", title: "Seniority List" },
   { match: (p) => p.startsWith("/admin/workers/"), title: "Staff Member" },
   { match: (p) => p === "/admin/workers", title: "Staff" },
   { match: (p) => p.startsWith("/admin/staffing-targets"), title: "Staffing Targets" },
