@@ -38,7 +38,8 @@ export type SubmitBidResult =
         | "SHIFT_ENDED"
         | "INVALID_WINDOW"
         | "POSITION_MISMATCH"
-        | "CALLED_IN_SICK";
+        | "CALLED_IN_SICK"
+        | "ACCOUNT_DEACTIVATED";
     };
 
 const SOURCE_LABEL: Record<BidSource, string | null> = {

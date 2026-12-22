@@ -139,9 +139,15 @@ export async function placeUnitShift(actorId: string, input: PlaceInput, now = n
         name: true,
         role: true,
         position: true,
+        deactivatedAt: true,
         departmentMemberships: { select: { departmentId: true } },
       },
     });
+    // Read under the row lock, so a placement racing their deactivation is
+    // either reopened by it or refused here.
+    if (person.deactivatedAt) {
+      return fail("NOT_MEMBER", `${person.name}'s account is deactivated, so they can't be scheduled.`);
+    }
     const departmentIds = person.departmentMemberships.map((m) => m.departmentId);
     if (person.role !== "STAFF" || !departmentIds.includes(department.id)) {
       return fail("NOT_MEMBER", `${person.name} isn't on the ${department.name} roster.`);

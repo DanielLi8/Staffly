@@ -17,10 +17,10 @@ import { db } from "@/lib/db";
 import { formatShiftRange } from "@/lib/utils";
 import { SWAP_REASSIGNED_ACTION } from "@/lib/shift-swap/audit";
 
-/** Activity actions that record a write which bumps `Shift.version`. */
 /** Written when deactivating the assignee reopens a shift (`deactivateStaffMember`). */
 export const SHIFT_REOPENED_ACTION = "SHIFT_REOPENED";
 
+/** Activity actions that record a write which bumps `Shift.version`. */
 export const SHIFT_CHANGE_ACTIONS = [
   "WORKER_ASSIGNED",
   SHIFT_REOPENED_ACTION,
@@ -54,6 +54,9 @@ export function shiftConflictMessage(state: ShiftConflictState): string {
   if (status === "CLOSED") return "This shift is closed.";
   if (status === "SICK_CALL") {
     return `This shift was just marked as a sick call${by(lastChange, "SICK_CALL_RECORDED")}.`;
+  }
+  if (status === "OPEN" && lastChange?.action === SHIFT_REOPENED_ACTION) {
+    return `This shift was just reopened: ${lastChange.actorName} deactivated the person it was assigned to.`;
   }
 
   if (lastChange?.action === "SHIFT_TIME_EDITED") {
