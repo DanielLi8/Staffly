@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
@@ -12,15 +12,16 @@ const actions = vi.hoisted(() => ({
 vi.mock("@/app/actions/unit-schedule", () => actions);
 
 import { UnitScheduleEntry } from "@/features/unit-schedule/unit-schedule-entry";
-import type { UnitScheduleView } from "@/lib/unit-schedule/load";
+import type { UnitPeriodView } from "@/lib/unit-schedule/load";
 import { hospitalInstant } from "@/lib/timezone";
 
 const iso = (day: string, minute: number) => hospitalInstant(day, minute).toISOString();
 
-function view(): UnitScheduleView {
+function view(): UnitPeriodView {
   return {
     department: { id: "med", name: "Medical/Surgical", code: "MED", iconKey: "cross", unitLabel: "5C", shiftPattern: "EIGHT_HOUR" },
-    month: "2030-01",
+    periodStart: "2030-01-06",
+    hoursElsewhere: {},
     dayKeys: ["2030-01-07", "2030-01-08"],
     today: "2030-01-07",
     templates: [
@@ -79,6 +80,7 @@ describe("UnitScheduleEntry", () => {
     render(<UnitScheduleEntry view={view()} />);
     expect(count(/^Day RN on Tue, Jan 8:/)).toMatch(/1 scheduled of 2 needed/);
 
+    fireEvent.click(screen.getByRole("radio", { name: /^D ?Day/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Ben Ito, Tue, Jan 8: nothing scheduled, tap to place D$/ }));
 
     await waitFor(() => expect(count(/^Day RN on Tue, Jan 8:/)).toMatch(/2 scheduled of 2 needed/));
@@ -91,6 +93,48 @@ describe("UnitScheduleEntry", () => {
     });
     expect(screen.getByRole("button", { name: /^Ben Ito, Tue, Jan 8: D,/ })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Ben Ito: Day on Tue, Jan 8.");
+  });
+
+  it("offers the day's shifts with availability and need, and places the one chosen", async () => {
+    const v = view();
+    v.availability = [
+      { userId: "ben", startsAt: iso("2030-01-08", 420), endsAt: iso("2030-01-08", 900), status: "AVAILABLE" },
+    ];
+    actions.placeUnitShift.mockResolvedValue({ ok: false, reason: "BLOCKED", message: "Too little rest.", issues: [] });
+    render(<UnitScheduleEntry view={v} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Ben Ito, Tue, Jan 8: .*tap to add a shift$/ }));
+
+    const picker = await screen.findByRole("dialog", { name: "Ben Ito" });
+    const day = within(picker).getByRole("button", { name: /^Day ?07:00-15:00/ });
+    expect(day).toHaveTextContent("Available");
+    expect(day).toHaveTextContent("1 of 2 RN");
+    fireEvent.click(day);
+
+    expect(actions.placeUnitShift).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "ben", date: "2030-01-08", templateId: "d" })
+    );
+    expect(await screen.findByText("Too little rest.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("takes a shift off from the picker, then offers the shifts again", async () => {
+    actions.removeUnitShift.mockResolvedValue({ ok: true, message: "Removed Ana Reyes from Tue, Jan 8." });
+    render(<UnitScheduleEntry view={view()} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Ana Reyes, Tue, Jan 8: D, tap to change$/ }));
+    const picker = await screen.findByRole("dialog", { name: "Ana Reyes" });
+    expect(within(picker).queryByRole("button", { name: /^Evening/ })).toBeNull();
+    fireEvent.click(within(picker).getByRole("button", { name: "Take off" }));
+
+    expect(await within(picker).findByRole("button", { name: /^Evening/ })).toBeInTheDocument();
+    expect(actions.removeUnitShift).toHaveBeenCalledWith({ departmentId: "med", shiftId: "s1", version: 3 });
+  });
+
+  it("adds up paid hours for the pay period, other units included", () => {
+    const v = view();
+    v.hoursElsewhere = { ana: 69 };
+    render(<UnitScheduleEntry view={v} />);
+    expect(screen.getByText("76.5 of 75 h, overtime")).toBeInTheDocument();
+    expect(screen.getByText("0 of 75 h")).toBeInTheDocument();
   });
 
   it("asks for a reason when the checker needs one, then places with it", async () => {
@@ -147,13 +191,13 @@ describe("UnitScheduleEntry", () => {
     ];
     render(<UnitScheduleEntry view={v} />);
     const ben = screen.getByRole("button", {
-      name: "Ben Ito, Tue, Jan 8: nothing scheduled, available 07:00-15:00, tap to place D",
+      name: "Ben Ito, Tue, Jan 8: nothing scheduled, available 07:00-15:00, tap to add a shift",
     });
     const marks = Array.from(ben.querySelectorAll("[data-availability]")).map((m) => m.getAttribute("data-availability"));
     expect(marks).toEqual(["AVAILABLE", "NONE", "NONE"]);
     expect(
       screen.getByRole("button", {
-        name: "Ana Reyes, Tue, Jan 8: D, not available all day, marked not available during this shift, tap to place D",
+        name: "Ana Reyes, Tue, Jan 8: D, not available all day, marked not available during this shift, tap to change",
       })
     ).toBeInTheDocument();
   });

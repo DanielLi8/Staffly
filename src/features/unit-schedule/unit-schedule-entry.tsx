@@ -3,29 +3,37 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Eraser, Loader2, SlidersHorizontal } from "lucide-react";
+import { Eraser, Loader2, Plus, SlidersHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Toast, type ToastMessage } from "@/components/ui/toast";
-import { STAFFING_ROLES } from "@/lib/staffing/roles";
+import { staffingRoleOf } from "@/lib/roles/staffing-role";
+import { STAFFING_ROLE_LABEL, STAFFING_ROLES } from "@/lib/staffing/roles";
 import { buildTargetBook } from "@/lib/staffing/targets";
 import { activeTemplates, formatTemplateRange, templateDisplayName } from "@/lib/staffing/templates";
-import { buildNeedRows } from "@/lib/staffing/needs";
+import { buildNeedRows, shiftMatchesTemplate } from "@/lib/staffing/needs";
 import { formatDayKey } from "@/lib/staffing/audit";
-import { buildUnitRows, shiftCode, shiftsByMemberDay, type UnitShift } from "@/lib/unit-schedule/grid";
+import { hospitalTime } from "@/lib/timezone";
+import { buildUnitRows, shiftsByMemberDay, type UnitShift } from "@/lib/unit-schedule/grid";
 import { availabilityByMemberDay, type DayAvailability } from "@/lib/unit-schedule/availability";
 import { CONFLICT_LABELS_ADMIN, shiftAvailabilityConflict } from "@/lib/availability/conflicts";
-import { addMonths, monthLabel } from "@/lib/unit-schedule/month";
-import type { UnitScheduleTemplate, UnitScheduleView } from "@/lib/unit-schedule/load";
+import { addPeriods, periodLabel, periodStartFor, startsNewWeek } from "@/lib/unit-schedule/period";
+import { paidHours } from "@/lib/schedule-rules/hours";
+import { PAY_PERIOD_OVERTIME_HOURS } from "@/lib/schedule-rules/policy";
+import type { UnitPeriodView, UnitScheduleTemplate } from "@/lib/unit-schedule/load";
 import { placeUnitShift, removeUnitShift, setUnitNeed } from "@/app/actions/unit-schedule";
 import { AvailabilityTint, BrushChip, CountLegend, GridLegend } from "./grid-parts";
-import { UnitMonthTable } from "./month-table";
+import { MemberName, UnitMonthTable, WEEK_LINE } from "./month-table";
 import { NeedEditor, type NeedEditTarget } from "./need-editor";
+import { PeriodNav } from "./period-nav";
+import { ShiftPicker } from "./shift-picker";
 import { ReasonDialog, type ReasonPrompt } from "./reason-dialog";
 
+/** Tap a day, then choose its shift. */
+const PICK = "PICK";
 const REMOVE = "REMOVE";
 const TOAST_MS = 5000;
 
-function toShifts(view: UnitScheduleView): UnitShift[] {
+function toShifts(view: UnitPeriodView): UnitShift[] {
   return view.shifts.map((s) => ({
     ...s,
     startsAt: new Date(s.startsAt),
@@ -34,20 +42,20 @@ function toShifts(view: UnitScheduleView): UnitShift[] {
 }
 
 /**
- * The monthly unit schedule entry grid. Nurses down the side, days across;
- * pick a shift (or Remove) in the toolbar, then tap cells to place it - each
- * tap is one `placeUnitShift`, checked server-side by the schedule rule
- * checker. Below the grid, one running count row per shift and role shows
- * scheduled vs needed for every day; tap a count to change that day's needed
- * number. Counts are computed here from local state, so they move the moment
- * a placement lands, and the page re-renders from the server after each
- * write to pick up anyone else's changes.
+ * One pay period of a unit. Nurses down the side, 14 days across; tap a day to
+ * choose a shift for it, or pick a shift in the toolbar first to put it on
+ * every day tapped. Each placement is one `placeUnitShift`, checked server-side
+ * by the schedule rule checker. Below the grid, one running count row per
+ * shift and role shows scheduled vs needed for every day; tap a count to
+ * change that day's needed number. Counts and hours are computed here from
+ * local state, so they move the moment a placement lands, and the page
+ * re-renders from the server after each write to pick up anyone else's changes.
  */
 export function UnitScheduleEntry({
   view,
   canEditNeeds = true,
 }: {
-  view: UnitScheduleView;
+  view: UnitPeriodView;
   /** False for a manager: only a scheduler changes how many people are needed. */
   canEditNeeds?: boolean;
 }) {
@@ -71,7 +79,8 @@ export function UnitScheduleEntry({
         .sort((a, b) => a.sortOrder - b.sortOrder),
     [view.templates, view.department.shiftPattern]
   );
-  const [brush, setBrush] = useState<string>(() => active[0]?.id ?? REMOVE);
+  const [brush, setBrush] = useState<string>(PICK);
+  const [picking, setPicking] = useState<{ userId: string; date: string; anchor: HTMLElement } | null>(null);
   const brushTemplate = view.templates.find((t) => t.id === brush) ?? null;
 
   const rows = useMemo(() => buildUnitRows(view.members), [view.members]);
@@ -89,6 +98,16 @@ export function UnitScheduleEntry({
     [view.dayKeys, active, book, shifts]
   );
 
+  /** Paid hours in the pay period, other units included. */
+  const hours = useMemo(() => {
+    const out = new Map(Object.entries(view.hoursElsewhere));
+    for (const s of shifts) {
+      if (!s.assignedWorkerId || (s.status !== "ASSIGNED" && s.status !== "CLOSED")) continue;
+      out.set(s.assignedWorkerId, (out.get(s.assignedWorkerId) ?? 0) + paidHours(s));
+    }
+    return out;
+  }, [shifts, view.hoursElsewhere]);
+
   const availabilityRows = useMemo(
     () => view.availability.map((a) => ({ ...a, startsAt: new Date(a.startsAt), endsAt: new Date(a.endsAt) })),
     [view.availability]
@@ -96,6 +115,12 @@ export function UnitScheduleEntry({
   const availability = useMemo(
     () => availabilityByMemberDay(availabilityRows, view.dayKeys, active),
     [availabilityRows, view.dayKeys, active]
+  );
+  /** The picker offers every shift, so it needs the off-pattern ones marked too. */
+  const templates = useMemo(() => [...active, ...others], [active, others]);
+  const pickerAvailability = useMemo(
+    () => (picking ? availabilityByMemberDay(availabilityRows, [picking.date], templates) : null),
+    [picking, availabilityRows, templates]
   );
   /** Shift id -> why it clashes with what its worker declared. */
   const conflicts = useMemo(() => {
@@ -201,8 +226,12 @@ export function UnitScheduleEntry({
     }
   }
 
-  function onCell(userId: string, date: string, cellShifts: UnitShift[]) {
+  function onCell(userId: string, date: string, cellShifts: UnitShift[], anchor: HTMLElement) {
     if (pending.has(`${userId}|${date}`)) return;
+    if (brush === PICK) {
+      setPicking({ userId, date, anchor });
+      return;
+    }
     if (brush === REMOVE) {
       const removable = [...cellShifts].reverse().find((s) => s.status === "ASSIGNED");
       if (removable) void remove(userId, date, removable);
@@ -256,38 +285,22 @@ export function UnitScheduleEntry({
     }
   }
 
-  const monthHref = (month: string) => `/admin/departments/${view.department.id}/schedule?month=${month}`;
-  const thisMonth = view.today.slice(0, 7);
+  const periodHref = (start: string) => `/admin/departments/${view.department.id}/schedule?period=${start}`;
+  const currentStart = periodStartFor(view.today);
+  const picked = picking && rows.find((row) => row.member.userId === picking.userId);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex items-center rounded-full border border-neutral-200 bg-white p-0.5 shadow-sm">
-          <Link
-            href={monthHref(addMonths(view.month, -1))}
-            aria-label="Previous month"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-neutral-600 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden />
-          </Link>
-          <h2 className="min-w-[9.5rem] px-1 text-center text-base font-semibold text-neutral-900" aria-live="polite">
-            {monthLabel(view.month)}
-          </h2>
-          <Link
-            href={monthHref(addMonths(view.month, 1))}
-            aria-label="Next month"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-neutral-600 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-          >
-            <ChevronRight className="h-4 w-4" aria-hidden />
-          </Link>
-        </div>
-        {view.month !== thisMonth && (
-          <Link
-            href={monthHref(thisMonth)}
-            className="inline-flex h-10 items-center rounded-full border border-neutral-200 bg-white px-4 text-sm font-medium text-neutral-700 shadow-sm transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-          >
-            This month
-          </Link>
-        )}
+        <PeriodNav
+          label={periodLabel(view.periodStart)}
+          prevHref={periodHref(addPeriods(view.periodStart, -1))}
+          nextHref={periodHref(addPeriods(view.periodStart, 1))}
+          current={
+            view.periodStart === currentStart
+              ? undefined
+              : { href: periodHref(currentStart), label: "This pay period" }
+          }
+        />
         {canEditNeeds && <Link
           href={`/admin/departments/${view.department.id}/targets`}
           className="ml-auto inline-flex h-10 items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
@@ -299,6 +312,8 @@ export function UnitScheduleEntry({
 
       <div className="card-base space-y-2 p-3 sm:p-4">
         <div role="radiogroup" aria-label="What a tap on the grid does" className="flex flex-wrap items-center gap-2">
+          <ToolChip icon={Plus} label="Choose each time" selected={brush === PICK} onSelect={() => setBrush(PICK)} />
+          <span className="mx-1 hidden h-6 w-px bg-neutral-200 sm:block" aria-hidden />
           {active.map((t) => (
             <BrushChip key={t.id} template={t} selected={brush === t.id} onSelect={() => setBrush(t.id)} />
           ))}
@@ -306,38 +321,33 @@ export function UnitScheduleEntry({
           {others.map((t) => (
             <BrushChip key={t.id} template={t} selected={brush === t.id} onSelect={() => setBrush(t.id)} />
           ))}
-          <button
-            type="button"
-            role="radio"
-            aria-checked={brush === REMOVE}
-            onClick={() => setBrush(REMOVE)}
-            className={cn(
-              "inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500",
-              brush === REMOVE
-                ? "border-neutral-900 bg-neutral-900 text-white"
-                : "border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50"
-            )}
-          >
-            <Eraser className="h-4 w-4" aria-hidden />
-            Remove
-          </button>
+          <ToolChip icon={Eraser} label="Remove" selected={brush === REMOVE} onSelect={() => setBrush(REMOVE)} />
         </div>
         <p className="text-sm text-neutral-600">
-          {brushTemplate
-            ? `Tap a day in someone's row to put them on ${templateDisplayName(brushTemplate)} ${formatTemplateRange(brushTemplate)}.`
-            : "Tap a shift to take it off the schedule."}{" "}
-          No callout goes out; each placement is checked against rest, overtime and availability rules.
+          {brush === PICK
+            ? "Tap a day in someone's row to choose their shift. For the same shift on many days, pick it here first."
+            : brushTemplate
+              ? `Every day you tap gets ${templateDisplayName(brushTemplate)} ${formatTemplateRange(brushTemplate)}.`
+              : "Tap a shift to take it off the schedule."}{" "}
+          No callout goes out, and rest, overtime and availability are checked.
         </p>
       </div>
 
       <UnitMonthTable
-        label={`${view.department.name} schedule for ${monthLabel(view.month)}`}
+        wide
+        label={`${view.department.name} schedule for ${periodLabel(view.periodStart)}`}
         dayKeys={view.dayKeys}
         today={view.today}
         rows={rows}
         templates={active}
         needRows={allNeedRows}
         onEditNeed={canEditNeeds ? setNeedEdit : undefined}
+        renderName={(member) => (
+          <>
+            <MemberName member={member} role={staffingRoleOf(member.position)} />
+            <HoursLine hours={hours.get(member.userId) ?? 0} />
+          </>
+        )}
         renderCell={(member, d) => (
           <EntryCell
             key={d}
@@ -348,11 +358,14 @@ export function UnitScheduleEntry({
             shifts={byMemberDay.get(member.userId)?.get(d) ?? []}
             availability={availability.get(member.userId)?.get(d) ?? null}
             conflicts={conflicts}
-            templates={view.templates}
+            templates={templates}
+            stripCodes={active.map((t) => t.code)}
+            weekLine={startsNewWeek(view.dayKeys, d)}
             brushCode={brushTemplate?.code ?? null}
-            removing={brush === REMOVE}
+            tool={brush === PICK ? "PICK" : brush === REMOVE ? "REMOVE" : "PLACE"}
             pending={pending.has(`${member.userId}|${d}`)}
-            onActivate={(cellShifts) => onCell(member.userId, d, cellShifts)}
+            picking={picking?.userId === member.userId && picking.date === d}
+            onActivate={(cellShifts, cell) => onCell(member.userId, d, cellShifts, cell)}
           />
         )}
       />
@@ -360,6 +373,34 @@ export function UnitScheduleEntry({
       <GridLegend shiftNames={active.map((t) => t.label)} />
       <CountLegend editable={canEditNeeds} />
 
+      {picking && picked && (
+        <ShiftPicker
+          anchor={picking.anchor}
+          name={picked.member.name}
+          date={picking.date}
+          roleLabel={picked.role && STAFFING_ROLE_LABEL[picked.role]}
+          availabilityLabel={pickerAvailability?.get(picking.userId)?.get(picking.date)?.label ?? null}
+          options={templates.map((template, i) => ({
+            template,
+            mark: pickerAvailability?.get(picking.userId)?.get(picking.date)?.marks[i] ?? "NONE",
+            need:
+              allNeedRows
+                .find((n) => n.template.id === template.id && n.role === picked.role)
+                ?.cells.get(picking.date) ?? null,
+          }))}
+          shifts={(byMemberDay.get(picking.userId)?.get(picking.date) ?? []).map((shift) => ({
+            shift,
+            label: shiftName(shift, templates).label,
+          }))}
+          pending={pending.has(`${picking.userId}|${picking.date}`)}
+          onPlace={(template) => {
+            setPicking(null);
+            void place(picking.userId, picking.date, template, null);
+          }}
+          onRemove={(shift) => void remove(picking.userId, picking.date, shift)}
+          onClose={() => setPicking(null)}
+        />
+      )}
       {reasonPrompt && (
         <ReasonDialog
           prompt={reasonPrompt}
@@ -384,93 +425,184 @@ export function UnitScheduleEntry({
   );
 }
 
+function ToolChip({
+  icon: Icon,
+  label,
+  selected,
+  onSelect,
+}: {
+  icon: typeof Plus;
+  label: string;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      onClick={onSelect}
+      className={cn(
+        "inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500",
+        selected
+          ? "border-primary-700 bg-primary-700 text-white"
+          : "border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50"
+      )}
+    >
+      <Icon className="h-4 w-4" aria-hidden />
+      {label}
+    </button>
+  );
+}
+
+/** Paid hours this pay period against the full-time line; amber once it is overtime. */
+function HoursLine({ hours }: { hours: number }) {
+  const over = hours > PAY_PERIOD_OVERTIME_HOURS;
+  return (
+    <span className={cn("block text-2xs tabular-nums", over ? "font-semibold text-amber-800" : "text-neutral-600")}>
+      {Math.round(hours * 100) / 100} of {PAY_PERIOD_OVERTIME_HOURS} h{over && ", overtime"}
+    </span>
+  );
+}
+
+/** A shift as its template's name and code, or just its hours when it matches none. */
+function shiftName(
+  shift: UnitShift,
+  templates: readonly UnitScheduleTemplate[]
+): { label: string; code: string; hours: string } {
+  const clock = (d: Date) => hospitalTime(d, false).replace(/:00$/, "");
+  const hours = `${clock(shift.startsAt)}-${clock(shift.endsAt)}`;
+  const template = templates.find((t) => shiftMatchesTemplate(shift, t));
+  return { label: template?.label ?? "Shift", code: template?.code ?? hours, hours };
+}
+
 function EntryCell({
   name,
   date,
   past,
   today,
+  weekLine,
   shifts,
   availability,
   conflicts,
   templates,
+  stripCodes,
   brushCode,
-  removing,
+  tool,
   pending,
+  picking,
   onActivate,
 }: {
   name: string;
   date: string;
   past: boolean;
   today: boolean;
+  weekLine: boolean;
   shifts: UnitShift[];
   availability: DayAvailability | null;
   conflicts: ReadonlyMap<string, string>;
   templates: UnitScheduleTemplate[];
+  /** One letter per availability strip, in the same order. */
+  stripCodes: string[];
   brushCode: string | null;
-  removing: boolean;
+  tool: "PICK" | "PLACE" | "REMOVE";
   pending: boolean;
-  onActivate: (shifts: UnitShift[]) => void;
+  /** Its shift picker is open. */
+  picking: boolean;
+  onActivate: (shifts: UnitShift[], cell: HTMLElement) => void;
 }) {
-  const codes = shifts.map((s) => ({ shift: s, ...shiftCode(s, templates) }));
+  const named = shifts.map((s) => ({ shift: s, ...shiftName(s, templates) }));
   const multiple = shifts.length > 1;
   const hasAssigned = shifts.some((s) => s.status === "ASSIGNED");
-  const actionable = !past && (removing ? hasAssigned : true);
-  const what = codes.length ? codes.map((c) => c.code).join(" and ") : "nothing scheduled";
-  const action = past ? "past day" : removing ? (hasAssigned ? "tap to remove" : "") : `tap to place ${brushCode}`;
+  const removing = tool === "REMOVE";
+  const actionable = !past && (!removing || hasAssigned);
+  const what = named.length ? named.map((n) => n.code).join(" and ") : "nothing scheduled";
+  const action = past
+    ? "past day"
+    : tool === "PICK"
+      ? hasAssigned
+        ? "tap to change"
+        : "tap to add a shift"
+      : removing
+        ? hasAssigned
+          ? "tap to remove"
+          : ""
+        : `tap to place ${brushCode}`;
   const conflict = shifts.map((s) => conflicts.get(s.id)).find(Boolean);
   const notes = [availability?.label, conflict].filter(Boolean).join(", ");
 
   return (
     <td
-      className={cn("border-b border-r border-neutral-100 p-0.5", today && "bg-primary-50/70", past && "bg-neutral-50")}
+      className={cn(
+        "border-b border-r border-neutral-100 p-0.5",
+        today && "bg-primary-50/70",
+        past && "bg-neutral-50",
+        weekLine && WEEK_LINE
+      )}
     >
       <button
         type="button"
         disabled={!actionable || pending}
-        onClick={() => onActivate(shifts)}
+        onClick={(e) => onActivate(shifts, e.currentTarget)}
         aria-label={`${name}, ${formatDayKey(date)}: ${what}${notes ? `, ${notes}` : ""}${action ? `, ${action}` : ""}`}
         title={notes || undefined}
         className={cn(
-          "group relative flex h-10 w-full flex-col items-center justify-center gap-0.5 overflow-hidden rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:cursor-default",
-          actionable && !codes.length && "hover:bg-primary-50",
+          "group relative flex min-h-[3.5rem] w-full flex-col items-center justify-center gap-0.5 overflow-hidden rounded-md p-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:cursor-default",
+          actionable && !named.length && "hover:bg-primary-50 hover:ring-1 hover:ring-inset hover:ring-primary-300",
           actionable && removing && "hover:bg-neutral-100"
         )}
       >
         {availability && <AvailabilityTint marks={availability.marks} />}
         {(multiple || conflict) && (
-          <span className="absolute inset-0 rounded-md ring-1 ring-inset ring-amber-400" aria-hidden />
+          <span className="absolute inset-0 rounded-md ring-2 ring-inset ring-amber-400" aria-hidden />
         )}
+        {picking && <span className="absolute inset-0 rounded-md ring-2 ring-inset ring-primary-500" aria-hidden />}
         {pending ? (
           <Loader2 className="relative h-4 w-4 animate-spin text-primary-700 motion-reduce:animate-none" aria-hidden />
-        ) : codes.length ? (
-          codes.map((c) => (
+        ) : named.length ? (
+          named.map((n) => (
             <span
-              key={c.shift.id}
+              key={n.shift.id}
               className={cn(
-                "relative inline-flex min-w-[1.75rem] max-w-full items-center justify-center truncate rounded px-1 font-bold leading-5",
-                c.templateMatch ? "text-xs" : "text-2xs",
-                multiple && "leading-4",
-                c.shift.status !== "ASSIGNED"
+                "relative flex w-full flex-col items-center rounded px-1 py-0.5 leading-tight",
+                n.shift.status !== "ASSIGNED"
                   ? "bg-neutral-100 text-neutral-600"
                   : past
                     ? "bg-primary-100 text-primary-900"
                     : "bg-primary-700 text-white",
-                removing && !past && c.shift.status === "ASSIGNED" && "group-hover:bg-accent-700"
+                removing && !past && n.shift.status === "ASSIGNED" && "group-hover:bg-accent-700"
               )}
             >
-              {c.code}
+              <span className="max-w-full truncate text-sm font-semibold">{n.label}</span>
+              <span className="max-w-full truncate text-2xs tabular-nums">{n.hours}</span>
             </span>
           ))
         ) : (
-          actionable &&
-          brushCode && (
-            <span
-              className="relative text-xs font-bold text-primary-500 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
-              aria-hidden
-            >
-              {brushCode}
-            </span>
-          )
+          <>
+            {availability && (
+              <span className="absolute inset-0 flex items-center" aria-hidden>
+                {availability.marks.map((mark, i) => (
+                  <span
+                    key={i}
+                    className={cn(
+                      "flex-1 text-center text-2xs font-medium text-emerald-800",
+                      actionable && "transition-opacity group-hover:opacity-0 motion-reduce:transition-none"
+                    )}
+                  >
+                    {mark === "AVAILABLE" && stripCodes[i]}
+                  </span>
+                ))}
+              </span>
+            )}
+            {actionable && (
+              <span
+                className="relative text-sm font-bold text-primary-700 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
+                aria-hidden
+              >
+                {tool === "PICK" ? <Plus className="h-5 w-5" /> : brushCode}
+              </span>
+            )}
+          </>
         )}
       </button>
     </td>
