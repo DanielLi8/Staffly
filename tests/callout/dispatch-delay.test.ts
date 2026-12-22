@@ -77,8 +77,13 @@ const POOL: FakeStaff[] = [
     departmentIds: ["dept-er"],
     availabilities: [{ startsAt: SHIFT_START, endsAt: SHIFT_END, status: "AVAILABLE" }],
   }),
-  staff({ id: "tier2-nurse", departmentIds: ["dept-er"] }),
-  staff({ id: "tier3-nurse", departmentIds: ["dept-icu"] }),
+  staff({ id: "tier2-nurse", departmentIds: ["dept-icu"] }),
+  // Finished a shift 8 h before this one starts, so it is overtime for them.
+  staff({
+    id: "tier3-nurse",
+    departmentIds: ["dept-er"],
+    assigned: [{ startsAt: new Date(SHIFT_START.getTime() - 16 * 3_600_000), endsAt: new Date(SHIFT_START.getTime() - 8 * 3_600_000) }],
+  }),
 ];
 
 const SCHEDULER = { actorId: "scheduler-1" };
@@ -172,7 +177,7 @@ describe("the delay elapses and the outreach goes out", () => {
 
   it("widens straight past an empty tier 1 at dispatch time", async () => {
     state = createFakeState({
-      staff: [staff({ id: "tier2-nurse", departmentIds: ["dept-er"] })],
+      staff: [staff({ id: "tier2-nurse", departmentIds: ["dept-icu"] })],
       shift: { startsAt: SHIFT_START, endsAt: SHIFT_END },
     });
     holder.db = createFakeDb(state) as unknown as Record<string, unknown>;

@@ -11,12 +11,8 @@
  * hours, when the hospital has not set its own (`Hospital.minRestHours` is
  * null).
  *
- * PROVISIONAL: the real number comes from the union contract, which the
- * captain has not given yet (decision `double-booking-override`). 12 h is the
- * rest rule the captain set for the held per-person editor (C1) and the
- * planner plan's working default. When the contract number arrives, set it on
- * the hospital (`Hospital.minRestHours`) - or change this default if it holds
- * for every hospital.
+ * 12 h is Wei's number (2026-12-22): less than this between two shifts is
+ * overtime, exactly this is not, so back-to-back 07-19 days stay straight time.
  */
 export const DEFAULT_MIN_REST_HOURS = 12;
 

@@ -207,8 +207,10 @@ export async function notifyWorkersOfAssignment(opts: {
   allBidderIds: string[];
   /** Rest/hours warnings the admin confirmed for the selected worker (`assignWorker`). */
   selectedWarnings?: string[];
+  /** How the shift is paid, e.g. "This shift is overtime." (`awardPayNote`). */
+  selectedPayNotice?: string;
 }): Promise<void> {
-  const { shift, selectedWorkerId, allBidderIds, selectedWarnings = [] } = opts;
+  const { shift, selectedWorkerId, allBidderIds, selectedWarnings = [], selectedPayNotice } = opts;
   const heads = selectedWarnings.length > 0 ? ` Heads up: ${selectedWarnings.join("; ")}.` : "";
   const shiftDate = hospitalDateTime(shift.startsAt);
 
@@ -227,7 +229,7 @@ export async function notifyWorkersOfAssignment(opts: {
           type: selected ? "BID_SELECTED" : "BID_NOT_SELECTED",
           title: selected ? "You've Been Assigned!" : "Shift Filled",
           message: selected
-            ? `You were selected for ${shift.title} on ${shiftDate}.${heads}`
+            ? `You were selected for ${shift.title} on ${shiftDate}.${selectedPayNotice ? ` ${selectedPayNotice}` : ""}${heads}`
             : `Another worker was selected for ${shift.title}.`,
           shiftId: shift.id,
         },

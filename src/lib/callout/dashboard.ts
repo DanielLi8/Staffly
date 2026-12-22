@@ -10,11 +10,12 @@ import type {
   Channel,
   DeliveryStatus,
   OutreachResponse,
+  PayType,
   CampaignStatus,
   ShiftStatus,
 } from "@prisma/client";
 import { db } from "@/lib/db";
-import { rankBySeniority } from "@/lib/seniority";
+import { rankByOfferOrder } from "@/lib/seniority";
 import { isChannelShown } from "@/lib/outreach";
 import { buildTierRoster, tierReach, TIERS, type Tier } from "./tiers";
 import { loadTierCandidates, tierEnteredAt, windowMinutesForTier } from "./campaign";
@@ -62,8 +63,12 @@ export interface DashboardBidder {
   durationScope: BidDurationScope;
   status: BidStatus;
   createdAt: Date;
-  /** 1-based position in the seniority ranking of bidders. */
-  seniorityPosition: number;
+  /** 1-based place in the offer order: straight time by seniority, then overtime by seniority. */
+  offerPosition: number;
+  /** When they agreed to work this shift at straight time; null if they didn't. */
+  straightTimeAgreedAt: Date | null;
+  /** How the shift is paid, once awarded to them. */
+  awardedPayType: PayType | null;
   /** Rest and hours if this bidder is awarded the shift (`checkWorkloads`). */
   workload: WorkloadCheck;
 }
@@ -151,6 +156,7 @@ export async function loadFillDashboard(
               name: true,
               position: true,
               department: true,
+              seniorityHours: true,
               seniorityRank: true,
               hireDate: true,
             },
@@ -231,7 +237,7 @@ export async function loadFillDashboard(
     windowMinutes: campaign ? windowMinutesForTier(campaign, tier) : 0,
   }));
 
-  /* --- bidders: seniority order + rest and hours ------------------------- */
+  /* --- bidders: offer order + rest and hours ------------------------- */
   const bidders = await buildBidderRows(shift, now);
 
   const startedAt = campaign?.startedAt ?? null;
@@ -281,7 +287,8 @@ function legacyChannelDecline(channels: ChannelAttempt[]): StaffDecline | null {
 }
 
 /**
- * Rank the bidders by seniority (the awarding order) and run the
+ * Rank the bidders in offer order (straight time by seniority, then overtime
+ * by seniority) and run the
  * rest-and-hours check (`checkWorkloads`) for each: pay-period hours if
  * awarded, straight time vs overtime, and any short-turnaround or overtime
  * warning the award would raise - the same check `assignWorker` re-runs.
@@ -295,11 +302,14 @@ async function buildBidderRows(
       durationScope: BidDurationScope;
       status: BidStatus;
       createdAt: Date;
+      straightTimeAgreedAt: Date | null;
+      awardedPayType: PayType | null;
       worker: {
         id: string;
         name: string;
         position: string | null;
         department: string | null;
+        seniorityHours: number | null;
         seniorityRank: number | null;
         hireDate: Date | null;
       };
@@ -317,8 +327,10 @@ async function buildBidderRows(
     now
   );
 
-  // Seniority is the awarding order, so it is the order the dashboard shows.
-  const ranked = rankBySeniority(shift.bids.map((b) => b.worker));
+  // The awarding order, so it is the order the dashboard shows.
+  const ranked = rankByOfferOrder(
+    shift.bids.map((b) => ({ ...b.worker, payType: workloads.get(b.workerId)!.payType.payType }))
+  );
   const orderByWorker = new Map(ranked.map((w, i) => [w.id, i]));
 
   return [...shift.bids]
@@ -336,7 +348,9 @@ async function buildBidderRows(
       durationScope: bid.durationScope,
       status: bid.status,
       createdAt: bid.createdAt,
-      seniorityPosition: index + 1,
+      offerPosition: index + 1,
+      straightTimeAgreedAt: bid.straightTimeAgreedAt,
+      awardedPayType: bid.awardedPayType,
       workload: workloads.get(bid.workerId)!,
     }));
 }

@@ -32,7 +32,9 @@ function david(overrides: Partial<DashboardBidder["workload"]> = {}): DashboardB
     durationScope: "FULL",
     status: "PENDING",
     createdAt: new Date(),
-    seniorityPosition: 1,
+    straightTimeAgreedAt: null,
+    awardedPayType: null,
+    offerPosition: 1,
     workload: {
       blocks: [],
       warnings: [SHORT_REST],
@@ -67,7 +69,7 @@ describe("BidderList rest and hours", () => {
     expect(screen.getByText("Award despite the warnings?")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Award anyway" }));
 
-    expect(assignWorker).toHaveBeenCalledWith("s1", "david", [SHORT_REST.key]);
+    expect(assignWorker).toHaveBeenCalledWith("s1", "david", [SHORT_REST.key], false);
   });
 
   it("asks again when the server sees different warnings", async () => {
@@ -83,7 +85,7 @@ describe("BidderList rest and hours", () => {
     expect(screen.getByText(worse.message)).toBeInTheDocument();
     assignWorker.mockResolvedValueOnce({ ok: true });
     await user.click(screen.getByRole("button", { name: "Award anyway" }));
-    expect(assignWorker).toHaveBeenLastCalledWith("s1", "david", ["x"]);
+    expect(assignWorker).toHaveBeenLastCalledWith("s1", "david", ["x"], false);
   });
 
   it("offers no Select for a true overlap", () => {
@@ -99,6 +101,33 @@ describe("BidderList rest and hours", () => {
     render(<BidderList shiftId="s1" bidders={[david({ warnings: [] })]} shiftOpen />);
     await user.click(screen.getByRole("button", { name: "Select" }));
     await user.click(screen.getByRole("button", { name: "Confirm" }));
-    expect(assignWorker).toHaveBeenCalledWith("s1", "david", []);
+    expect(assignWorker).toHaveBeenCalledWith("s1", "david", [], false);
+  });
+
+  describe("straight-time agreement", () => {
+    const overtime = { ...david().workload.payType, payType: "OVERTIME" as const, overtimeHours: 7.5 };
+
+    it("pays straight time by default when an overtime bidder agreed to it, and can be unticked", async () => {
+      assignWorker.mockResolvedValue({ ok: true });
+      const user = userEvent.setup();
+      const bidder = { ...david({ payType: overtime }), straightTimeAgreedAt: new Date() };
+      render(<BidderList shiftId="s1" bidders={[bidder]} shiftOpen />);
+      expect(screen.getByText(/^Agreed to work this at straight time/)).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Select" }));
+      await user.click(screen.getByRole("button", { name: "Award anyway" }));
+      expect(assignWorker).toHaveBeenLastCalledWith("s1", "david", [SHORT_REST.key], true);
+
+      await user.click(screen.getByRole("checkbox", { name: "Pay at straight time, as they agreed" }));
+      await user.click(screen.getByRole("button", { name: "Award anyway" }));
+      expect(assignWorker).toHaveBeenLastCalledWith("s1", "david", [SHORT_REST.key], false);
+    });
+
+    it("offers no straight-time option to an overtime bidder who didn't agree", async () => {
+      const user = userEvent.setup();
+      render(<BidderList shiftId="s1" bidders={[david({ payType: overtime })]} shiftOpen />);
+      await user.click(screen.getByRole("button", { name: "Select" }));
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    });
   });
 });

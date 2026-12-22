@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn, formatRelative } from "@/lib/utils";
 import { assignWorker } from "@/app/actions/shifts";
+import { hospitalDateTime } from "@/lib/timezone";
 import { CheckCircle } from "lucide-react";
 import type { DashboardBidder } from "@/lib/callout/dashboard";
 import type { WorkloadIssue } from "@/lib/schedule-rules/workload";
@@ -13,7 +14,7 @@ import { PayPeriodHours, WorkloadIssues } from "@/features/workload/workload-not
 
 interface BidderListProps {
   shiftId: string;
-  /** Already ordered most-senior-first - awarding is seniority-based. */
+  /** Already in offer order: straight time by seniority, then overtime by seniority. */
   bidders: DashboardBidder[];
   shiftOpen: boolean;
 }
@@ -78,6 +79,8 @@ export function BidderList({ shiftId, bidders, shiftOpen }: BidderListProps) {
    * page showed (the worker's schedule changed since it loaded), by worker.
    */
   const [freshWarnings, setFreshWarnings] = useState<Record<string, WorkloadIssue[]>>({});
+  /** Overtime bidders who agreed to straight time: whether to pay them that. */
+  const [payStraight, setPayStraight] = useState(true);
   const [isPending, startTransition] = useTransition();
   const { isNew, announcement } = useArrivedBids(bidders);
 
@@ -106,17 +109,23 @@ export function BidderList({ shiftId, bidders, shiftOpen }: BidderListProps) {
     return freshWarnings[bidder.workerId] ?? bidder.workload.warnings;
   }
 
+  /** Overtime for them, and they agreed on their bid to work it at straight time. */
+  function canPayStraight(bidder: DashboardBidder): boolean {
+    return bidder.workload.payType.payType === "OVERTIME" && bidder.straightTimeAgreedAt !== null;
+  }
+
   function handleAssign(bidder: DashboardBidder) {
     const { workerId } = bidder;
     if (confirmId !== workerId) {
       setConfirmId(workerId);
+      setPayStraight(true);
       return;
     }
     setError("");
     startTransition(async () => {
       try {
         const confirmed = warningsFor(bidder).map((w) => w.key);
-        const result = await assignWorker(shiftId, workerId, confirmed);
+        const result = await assignWorker(shiftId, workerId, confirmed, canPayStraight(bidder) && payStraight);
         if (result.ok) return;
         if (result.warnings) {
           // The schedule changed since the page loaded: show what the server
@@ -145,8 +154,8 @@ export function BidderList({ shiftId, bidders, shiftOpen }: BidderListProps) {
         )}
 
         <p className="text-xs text-neutral-500">
-          Ranked by seniority. Hours add this shift to the bidder&rsquo;s pay period, and
-          warnings flag a short turnaround or overtime before you award.
+          Straight time first, then overtime, each by seniority. Hours add this shift to the
+          bidder&rsquo;s pay period, and warnings flag a short turnaround or overtime before you award.
         </p>
 
         <div role="list" className="divide-y divide-neutral-100 border-y border-neutral-100">
@@ -161,8 +170,8 @@ export function BidderList({ shiftId, bidders, shiftOpen }: BidderListProps) {
             >
               <div className="flex w-12 flex-col items-center gap-1 flex-shrink-0">
                 <Avatar name={bidder.name} size="md" />
-                <span className="pill-muted" title="Seniority rank among bidders">
-                  #{bidder.seniorityPosition}
+                <span className="pill-muted" title="Place in the offer order">
+                  #{bidder.offerPosition}
                 </span>
               </div>
               <div className="flex-1 min-w-0">
@@ -189,6 +198,15 @@ export function BidderList({ shiftId, bidders, shiftOpen }: BidderListProps) {
                 <p className="text-xs text-neutral-500 mt-0.5">
                   {bidder.position}, {bidder.department}
                 </p>
+                {bidder.status === "SELECTED" && bidder.awardedPayType && (
+                  <p className="mt-0.5 text-xs font-medium text-neutral-700">
+                    {bidder.awardedPayType === "OVERTIME"
+                      ? "Paid as overtime"
+                      : canPayStraight(bidder)
+                        ? "Paid at straight time by agreement"
+                        : "Paid at straight time"}
+                  </p>
+                )}
                 <PayPeriodHours check={bidder.workload} className="mt-1" />
                 {bidder.status === "PENDING" && (
                   <WorkloadIssues
@@ -196,6 +214,11 @@ export function BidderList({ shiftId, bidders, shiftOpen }: BidderListProps) {
                     warnings={warningsFor(bidder)}
                     className="mt-1.5"
                   />
+                )}
+                {bidder.status === "PENDING" && canPayStraight(bidder) && (
+                  <p className="mt-1.5 text-xs font-medium text-emerald-700">
+                    Agreed to work this at straight time, {hospitalDateTime(bidder.straightTimeAgreedAt!)}
+                  </p>
                 )}
                 {bidder.note && (
                   <p className="text-sm text-neutral-700 mt-2 italic leading-relaxed">
@@ -214,6 +237,18 @@ export function BidderList({ shiftId, bidders, shiftOpen }: BidderListProps) {
                       <p className="text-xs text-neutral-500 sm:text-right">
                         {warningsFor(bidder).length > 0 ? "Award despite the warnings?" : "Confirm selection?"}
                       </p>
+                      {canPayStraight(bidder) && (
+                        <label className="flex items-center gap-2 text-xs text-neutral-700">
+                          <input
+                            type="checkbox"
+                            checked={payStraight}
+                            onChange={(e) => setPayStraight(e.target.checked)}
+                            disabled={isPending}
+                            className="h-4 w-4 rounded border-neutral-300 text-primary-700 focus-visible:ring-2 focus-visible:ring-primary-500"
+                          />
+                          Pay at straight time, as they agreed
+                        </label>
+                      )}
                       <div className="flex gap-1.5">
                         <Button
                           size="sm"

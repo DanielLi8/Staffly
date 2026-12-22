@@ -17,6 +17,8 @@ export interface OutreachRecipient {
   email: string;
   phone: string | null;
   phoneVerifiedAt: Date | null;
+  /** Set by the cascade; the in-app offer says so when it would be overtime. */
+  payType?: "STRAIGHT" | "OVERTIME";
 }
 
 /** The subset of a Shift safe to surface in outreach. NEVER include clinical notes. */

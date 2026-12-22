@@ -14,6 +14,7 @@ const placeBidSchema = z.object({
   durationScope: z.enum(["FULL", "PARTIAL"]),
   partialStartsAt: z.string().optional(),
   partialEndsAt: z.string().optional(),
+  agreesToStraightTime: z.boolean().optional(),
 });
 
 /**
@@ -66,6 +67,7 @@ export async function placeBid(rawInput: unknown): Promise<BidActionResult> {
     note,
     partialStartsAt,
     partialEndsAt,
+    agreesToStraightTime: parsed.agreesToStraightTime,
   });
 
   if (!result.ok) {

@@ -8,7 +8,7 @@ import { test, expect, type Browser, type Page } from "@playwright/test";
  */
 
 const ADMIN = { email: "admin@staffly.com", password: "admin123" };
-// David Kim, ICU RN: tier 3 for an ER shift, so not contacted when it posts.
+// David Kim, ICU RN: never tier 1 (this unit) for an ER shift, so not contacted when it posts.
 const WORKER = { email: "worker2@staffly.com", password: "worker123", name: "David Kim" };
 
 const LIVE_TIMEOUT = 10_000;
