@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eraser, Loader2, Plus, SlidersHorizontal } from "lucide-react";
+import { Eraser, Loader2, Plus, Repeat, SlidersHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Toast, type ToastMessage } from "@/components/ui/toast";
 import { staffingRoleOf } from "@/lib/roles/staffing-role";
@@ -21,6 +21,7 @@ import { paidHours } from "@/lib/schedule-rules/hours";
 import { PAY_PERIOD_OVERTIME_HOURS } from "@/lib/schedule-rules/policy";
 import type { UnitPeriodView, UnitScheduleTemplate } from "@/lib/unit-schedule/load";
 import { placeUnitShift, removeUnitShift, setUnitNeed } from "@/app/actions/unit-schedule";
+import { FillRotationDialog } from "@/features/schedule-planner/fill-rotation-dialog";
 import { AvailabilityTint, BrushChip, CountLegend, GridLegend } from "./grid-parts";
 import { MemberName, UnitMonthTable, WEEK_LINE } from "./month-table";
 import { NeedEditor, type NeedEditTarget } from "./need-editor";
@@ -81,6 +82,7 @@ export function UnitScheduleEntry({
   );
   const [brush, setBrush] = useState<string>(PICK);
   const [picking, setPicking] = useState<{ userId: string; date: string; anchor: HTMLElement } | null>(null);
+  const [filling, setFilling] = useState<{ userId: string; name: string } | null>(null);
   const brushTemplate = view.templates.find((t) => t.id === brush) ?? null;
 
   const rows = useMemo(() => buildUnitRows(view.members), [view.members]);
@@ -329,7 +331,7 @@ export function UnitScheduleEntry({
             : brushTemplate
               ? `Every day you tap gets ${templateDisplayName(brushTemplate)} ${formatTemplateRange(brushTemplate)}.`
               : "Tap a shift to take it off the schedule."}{" "}
-          No callout goes out, and rest, overtime and availability are checked.
+          Tap Rotation under a name to add all of their shifts at once. No callout goes out, and rest, overtime and availability are checked.
         </p>
       </div>
 
@@ -345,7 +347,20 @@ export function UnitScheduleEntry({
         renderName={(member) => (
           <>
             <MemberName member={member} role={staffingRoleOf(member.position)} />
-            <HoursLine hours={hours.get(member.userId) ?? 0} />
+            <span className="flex flex-wrap items-center gap-x-2">
+              <HoursLine hours={hours.get(member.userId) ?? 0} />
+              {member.onRoster && (
+                <button
+                  type="button"
+                  onClick={() => setFilling({ userId: member.userId, name: member.name })}
+                  aria-label={`Add ${member.name}'s rotation`}
+                  className="-ml-1 inline-flex h-7 items-center gap-1 rounded px-1 text-2xs font-medium text-primary-700 hover:bg-primary-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                >
+                  <Repeat className="h-3 w-3" aria-hidden />
+                  Rotation
+                </button>
+              )}
+            </span>
           </>
         )}
         renderCell={(member, d) => (
@@ -399,6 +414,16 @@ export function UnitScheduleEntry({
           }}
           onRemove={(shift) => void remove(picking.userId, picking.date, shift)}
           onClose={() => setPicking(null)}
+        />
+      )}
+      {filling && (
+        <FillRotationDialog
+          key={filling.userId}
+          departmentId={view.department.id}
+          member={filling}
+          from={view.periodStart}
+          onClose={() => setFilling(null)}
+          onFilled={refresh}
         />
       )}
       {reasonPrompt && (
