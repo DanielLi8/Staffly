@@ -30,7 +30,8 @@ export default async function UnitScheduleIndexPage() {
       <div>
         <h1 className="page-title">Unit Schedule</h1>
         <p className="mt-1 max-w-xl text-sm text-neutral-500">
-          Enter a unit&apos;s schedule a month at a time and see how many RNs and RPNs each day still needs.
+          See a whole unit&apos;s month at once: who is scheduled, who is available, and how many RNs, RPNs and PSWs
+          (health care aides) each day still needs.
         </p>
       </div>
       <ul className="grid gap-3 sm:grid-cols-2">

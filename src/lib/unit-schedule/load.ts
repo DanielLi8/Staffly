@@ -1,4 +1,4 @@
-import type { DayOfWeek, ShiftPattern, StaffingRole } from "@prisma/client";
+import type { AvailabilityStatus, DayOfWeek, ShiftPattern, StaffingRole } from "@prisma/client";
 import { db } from "@/lib/db";
 import { addDaysToKey, hospitalDate, hospitalInstant } from "@/lib/timezone";
 import { TEMPLATE_PRESETS } from "@/lib/staffing/templates";
@@ -41,6 +41,13 @@ export interface UnitScheduleShiftDTO {
   version: number;
 }
 
+export interface UnitScheduleAvailabilityDTO {
+  userId: string;
+  startsAt: string;
+  endsAt: string;
+  status: AvailabilityStatus;
+}
+
 export interface UnitScheduleView {
   department: {
     id: string;
@@ -68,6 +75,8 @@ export interface UnitScheduleView {
   }[];
   members: UnitScheduleMember[];
   shifts: UnitScheduleShiftDTO[];
+  /** What the people on the grid declared for the month (any department). */
+  availability: UnitScheduleAvailabilityDTO[];
 }
 
 /**
@@ -192,6 +201,18 @@ export async function loadUnitSchedule(
     }
   }
 
+  // Overlap, not start date: a window from the evening before still covers the
+  // 1st, and the last day's night shift runs into the next month.
+  const availability = await db.availability.findMany({
+    where: {
+      userId: { in: members.map((m) => m.userId) },
+      startsAt: { lt: hospitalInstant(addDaysToKey(dayKeys[dayKeys.length - 1], 2)) },
+      endsAt: { gt: from },
+    },
+    select: { userId: true, startsAt: true, endsAt: true, status: true },
+    orderBy: { startsAt: "asc" },
+  });
+
   return {
     department,
     month,
@@ -205,6 +226,11 @@ export async function loadUnitSchedule(
       ...s,
       startsAt: s.startsAt.toISOString(),
       endsAt: s.endsAt.toISOString(),
+    })),
+    availability: availability.map((a) => ({
+      ...a,
+      startsAt: a.startsAt.toISOString(),
+      endsAt: a.endsAt.toISOString(),
     })),
   };
 }
