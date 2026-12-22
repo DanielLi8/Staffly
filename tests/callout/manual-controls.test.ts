@@ -191,16 +191,23 @@ describe("who is offered the shift", () => {
     endsAt: new Date(SHIFT_START.getTime() - to * 3_600_000),
   });
 
-  it("offers it to everyone at straight time before anyone at overtime, however senior", async () => {
+  it("offers it to available unit staff, then everyone else at straight time, then overtime, however senior", async () => {
     use([
-      staff({ id: "senior-overtime", departmentIds: ["dept-er"], seniorityHours: 30000, assigned: [hoursBefore(16, 8)] }),
-      staff({ id: "junior-straight", departmentIds: ["dept-er"], seniorityHours: 100 }),
-      staff({ id: "other-unit-straight", departmentIds: ["dept-icu"], seniorityHours: 50 }),
+      staff({
+        id: "senior-overtime",
+        departmentIds: ["dept-er"],
+        seniorityHours: 30000,
+        availabilities: [AVAILABLE],
+        assigned: [hoursBefore(16, 8)],
+      }),
+      staff({ id: "senior-no-availability", departmentIds: ["dept-er"], seniorityHours: 20000 }),
+      staff({ id: "junior-available", departmentIds: ["dept-er"], seniorityHours: 100, availabilities: [AVAILABLE] }),
+      staff({ id: "other-unit", departmentIds: ["dept-icu"], seniorityHours: 50, availabilities: [AVAILABLE] }),
     ]);
     await startCalloutCampaign(state.shift.id);
-    expect(reachedInTier(1)).toEqual(["junior-straight"]);
+    expect(reachedInTier(1)).toEqual(["junior-available"]);
     await advanceCampaignTier(state.shift.id, SCHEDULER);
-    expect(reachedInTier(2)).toEqual(["other-unit-straight"]);
+    expect(new Set(reachedInTier(2))).toEqual(new Set(["senior-no-availability", "other-unit"]));
     await advanceCampaignTier(state.shift.id, SCHEDULER);
     expect(reachedInTier(3)).toEqual(["senior-overtime"]);
   });
