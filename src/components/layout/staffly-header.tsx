@@ -32,6 +32,8 @@ const pageTitles: TitleEntry[] = [
   { match: (p) => p === "/admin/shifts/new", title: "Create New Shift" },
   { match: (p) => p.startsWith("/admin/shifts/"), title: "Shift Details" },
   { match: (p) => p === "/admin/shifts", title: "Shifts" },
+  { match: (p) => p.startsWith("/admin/schedule-planner"), title: "Schedule Planner" },
+  { match: (p) => /^\/admin\/departments\/[^/]+\/planner$/.test(p), title: "Schedule Planner" },
   { match: (p) => p.startsWith("/admin/schedule"), title: "Location Schedule" },
   { match: (p) => p.startsWith("/admin/shift-swaps"), title: "Shift Swaps" },
   { match: (p) => p === "/admin/workers/new", title: "Add Staff" },
@@ -62,6 +64,7 @@ const workerMoreLinks: DrawerLink[] = [
 const adminTopLinks: DrawerLink[] = [
   { href: "/admin/schedule", label: "Schedule" },
   { href: "/admin/unit-schedule", label: "Unit Schedule" },
+  { href: "/admin/schedule-planner", label: "Schedule Planner" },
   { href: "/admin/shift-swaps", label: "Shift Swaps" },
   { href: "/admin/workers", label: "Staff" },
   { href: "/admin/staffing-targets", label: "Staffing Targets" },
