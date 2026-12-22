@@ -51,6 +51,7 @@ id is removed). Remove the entry as soon as the upgrade that fixes it lands.
 | GHSA-p9j2-gv94-2wf4 | next | SSRF in rewrites with attacker-controlled host | Fixed only in 15.5.x. Not reachable: `next.config.mjs` defines no rewrites. | Next 15.5 upgrade (review S13) |
 | GHSA-mrhx-c7xc-m3w5 | zod | Memory exhaustion on huge arrays | Fixed only in zod 4 (breaking API; `inngest` also depends on zod 3). Every `z.array` input is `.max()`-bounded and Server Action bodies are capped at Next's 1 MB default. | zod 4 migration |
 | GHSA-42h4-gpjh-8xhf | domutils | CPU exhaustion in `removeSubsets()` | Fixed only in domutils 4.1 (`htmlparser2` 8, via `resend` > `@react-email/render` > `html-to-text`, needs 3). Not reachable: nothing in that chain calls `removeSubsets()`, and `src/lib/email.ts` sends ready-made HTML, so the renderer never runs. | A `resend` / `@react-email/render` release whose chain uses domutils 4.1+ |
+| GHSA-67qx-9g9r-35qr | domutils | Nested feed items multiply media objects in `getFeed()` | Fixed only in domutils 4.1, same chain as GHSA-42h4-gpjh-8xhf. Not reachable: `getFeed()` is only called by `htmlparser2`'s `parseFeed()`, which `html-to-text` never uses, and the renderer never runs. | `resend` 6 (no longer depends on the renderer) |
 <!-- audit-allowlist:end -->
 
 ## Known dev-only advisories (not gated)
