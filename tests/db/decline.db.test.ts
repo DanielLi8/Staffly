@@ -77,10 +77,12 @@ describe("in-app decline (Postgres)", () => {
 
   it("keeps the declined worker out of every later tier", async () => {
     const aisha = await db.user.findUniqueOrThrow({ where: { email: "worker3@staffly.com" } });
-    // David (ICU) and Aisha (Med/Surg) are both tier-3 candidates for an ER shift.
+    // David (ICU) and Aisha (Med/Surg) are other-unit candidates for an ER
+    // shift: tier 2, or 3 if the seed's schedule makes it overtime for them.
+    await runTierOutreach(shiftId, 2);
     await runTierOutreach(shiftId, 3);
     expect(await db.outreachAttempt.count({ where: { shiftId, userId: davidId } })).toBe(0);
-    expect(await db.outreachAttempt.count({ where: { shiftId, userId: aisha.id, tier: 3 } })).toBeGreaterThan(0);
+    expect(await db.outreachAttempt.count({ where: { shiftId, userId: aisha.id, tier: { gte: 2 } } })).toBeGreaterThan(0);
   });
 
   it("a later bid takes the decline back", async () => {

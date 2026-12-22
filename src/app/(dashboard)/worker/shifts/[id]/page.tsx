@@ -49,6 +49,8 @@ export default async function WorkerShiftDetailPage({ params }: { params: { id: 
         durationScope: true,
         partialStartsAt: true,
         partialEndsAt: true,
+        straightTimeAgreedAt: true,
+        awardedPayType: true,
       },
     }),
     db.user.findUnique({ where: { id: session.user.id }, select: { position: true } }),
@@ -137,6 +139,15 @@ export default async function WorkerShiftDetailPage({ params }: { params: { id: 
                 <>Full posted shift</>
               )}
             </p>
+            {existingBid.status === "SELECTED" && existingBid.awardedPayType ? (
+              <p className="text-xs text-neutral-600">
+                {existingBid.awardedPayType === "OVERTIME" ? "Paid as overtime" : "Paid at straight time"}
+              </p>
+            ) : (
+              existingBid.straightTimeAgreedAt && (
+                <p className="text-xs text-neutral-600">You agreed to work this at straight time</p>
+              )
+            )}
             {existingBid.note && (
               <p className="text-xs text-neutral-500 italic">&ldquo;{existingBid.note}&rdquo;</p>
             )}
@@ -184,6 +195,7 @@ export default async function WorkerShiftDetailPage({ params }: { params: { id: 
               existingBid={existingBid}
               acceptance={acceptance}
               positionMismatch={positionMismatch}
+              isOvertime={workload?.payType.payType === "OVERTIME"}
               decline={decline ? { via: decline.source } : null}
             />
           )}

@@ -15,7 +15,8 @@ import twilio from "twilio";
  */
 
 const ADMIN = { email: "admin@staffly.com", password: "admin123" };
-// David Kim, ICU RN: reached only in tier 3 for an ER shift.
+// David Kim, ICU RN: working today's 15:00-23:00 in the seed, so tomorrow's
+// 07:00 ER shift is overtime for them and they are only reached in tier 3.
 const IN_APP_BIDDER = { email: "worker2@staffly.com", password: "worker123", name: "David Kim" };
 // Maria Santos, ER RN, with a verified phone in the seed.
 const SMS_BIDDER = { phone: "+14165550101", name: "Maria Santos" };

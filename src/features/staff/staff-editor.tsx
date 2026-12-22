@@ -22,6 +22,8 @@ import type { DepartmentChoice } from "./types";
 export type StaffEditorProps = {
   departments: DepartmentChoice[];
   initial: StaffFormInput;
+  /** Hours from the uploaded seniority list (edit only); they outrank the typed rank. */
+  seniorityHours?: number | null;
   /** Whether the stored phone is verified right now (edit only). */
   phoneVerified?: boolean;
   /** A stored position that isn't one of the canonical ones (legacy data). */
@@ -328,7 +330,9 @@ export function StaffEditor(props: StaffEditorProps) {
               <FieldError id="staff-seniorityRank-error" message={errors.seniorityRank} />
             ) : (
               <p id="staff-seniority-hint" className="mt-1 text-xs text-neutral-500">
-                1 is called first. Blank falls back to hire date.
+                {props.seniorityHours != null
+                  ? `The seniority list has them at ${props.seniorityHours.toLocaleString("en-CA")} hours, which decides call-out order. This rank only breaks ties.`
+                  : "Used only for people not on the seniority list. 1 is called first; blank falls back to hire date."}
               </p>
             )}
           </div>

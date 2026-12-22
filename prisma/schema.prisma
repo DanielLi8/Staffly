@@ -29,6 +29,12 @@ enum BidStatus {
   NOT_SELECTED
 }
 
+/// How an awarded shift is paid.
+enum PayType {
+  STRAIGHT
+  OVERTIME
+}
+
 enum BidDurationScope {
   FULL
   PARTIAL
@@ -162,6 +168,10 @@ model User {
   isTeamLead         Boolean   @default(false)
   phone              String?
   hireDate           DateTime?
+  /// Hours worked, from the seniority list an admin uploads (Excel). More hours
+  /// = more senior. This decides call-out offer order; people without it fall
+  /// back to `seniorityRank`, then `hireDate`. See `src/lib/seniority.ts`.
+  seniorityHours     Float?
   seniorityRank      Int?
   phoneVerifiedAt    DateTime?
   /// Set when the account is deactivated (never a hard delete). A deactivated
@@ -210,7 +220,7 @@ model Hospital {
   name         String
   /// Minimum rest between two shifts, in hours, for the schedule rule checker
   /// (`schedulePolicyFor` in `src/lib/schedule-rules/policy.ts`). Null = the
-  /// provisional `DEFAULT_MIN_REST_HOURS` until the union-contract number is set.
+  /// default `DEFAULT_MIN_REST_HOURS` (12).
   minRestHours Int?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -387,6 +397,12 @@ model ShiftBid {
   partialStartsAt DateTime?
   partialEndsAt   DateTime?
   status          BidStatus        @default(PENDING)
+  /// When the worker agreed, in the app, to work this shift at straight time
+  /// although it is overtime for them. Only they can set it; without it the
+  /// award can't be paid as straight time.
+  straightTimeAgreedAt DateTime?
+  /// Set on award: how the shift is paid, after any straight-time agreement.
+  awardedPayType  PayType?
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 

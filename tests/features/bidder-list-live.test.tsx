@@ -12,7 +12,7 @@ import type { DashboardBidder } from "@/lib/callout/dashboard";
  * already on the page when it loaded are never "new".
  */
 
-function bidder(id: string, name: string, seniorityPosition: number): DashboardBidder {
+function bidder(id: string, name: string, offerPosition: number): DashboardBidder {
   return {
     bidId: `bid-${id}`,
     workerId: id,
@@ -23,7 +23,9 @@ function bidder(id: string, name: string, seniorityPosition: number): DashboardB
     durationScope: "FULL",
     status: "PENDING",
     createdAt: new Date(),
-    seniorityPosition,
+    straightTimeAgreedAt: null,
+    awardedPayType: null,
+    offerPosition,
     workload: {
       blocks: [],
       warnings: [],
@@ -63,7 +65,7 @@ describe("BidderList live arrivals", () => {
 
   it("flags and announces a bid that arrives on a refresh, then drops the pill", () => {
     const view = render(<BidderList shiftId="s1" bidders={[priya]} shiftOpen />);
-    view.rerender(<BidderList shiftId="s1" bidders={[david, { ...priya, seniorityPosition: 2 }]} shiftOpen />);
+    view.rerender(<BidderList shiftId="s1" bidders={[david, { ...priya, offerPosition: 2 }]} shiftOpen />);
 
     expect(within(rowOf("David Kim")).getByText("New")).toBeInTheDocument();
     expect(within(rowOf("Priya Sharma")).queryByText("New")).not.toBeInTheDocument();

@@ -64,8 +64,13 @@ const AVAILABLE = {
 /** One person per tier, so each tier's outreach is unambiguous. */
 const POOL: FakeStaff[] = [
   staff({ id: "tier1-nurse", departmentIds: ["dept-er"], availabilities: [AVAILABLE] }),
-  staff({ id: "tier2-nurse", departmentIds: ["dept-er"] }),
-  staff({ id: "tier3-nurse", departmentIds: ["dept-icu"] }),
+  staff({ id: "tier2-nurse", departmentIds: ["dept-icu"] }),
+  // Finished a shift 8 h before this one starts, so it is overtime for them.
+  staff({
+    id: "tier3-nurse",
+    departmentIds: ["dept-er"],
+    assigned: [{ startsAt: new Date(SHIFT_START.getTime() - 16 * 3_600_000), endsAt: new Date(SHIFT_START.getTime() - 8 * 3_600_000) }],
+  }),
 ];
 
 const SCHEDULER = { actorId: "scheduler-1" };
@@ -109,7 +114,7 @@ describe("starting a campaign", () => {
 describe("empty tiers are skipped, not waited on", () => {
   it("starting with no tier-1 candidates widens straight to the first tier with people", async () => {
     state = createFakeState({
-      staff: [staff({ id: "tier2-nurse", departmentIds: ["dept-er"] })],
+      staff: [staff({ id: "tier2-nurse", departmentIds: ["dept-icu"] })],
     });
     holder.db = createFakeDb(state) as unknown as Record<string, unknown>;
 
@@ -173,6 +178,58 @@ describe("advancing a tier", () => {
     await advanceCampaignTier(state.shift.id, SCHEDULER);
 
     expect(state.attempts.length).toBe(afterFirst);
+  });
+});
+
+describe("who is offered the shift", () => {
+  function use(pool: FakeStaff[]) {
+    state = createFakeState({ staff: pool });
+    holder.db = createFakeDb(state) as unknown as Record<string, unknown>;
+  }
+  const hoursBefore = (from: number, to: number) => ({
+    startsAt: new Date(SHIFT_START.getTime() - from * 3_600_000),
+    endsAt: new Date(SHIFT_START.getTime() - to * 3_600_000),
+  });
+
+  it("offers it to everyone at straight time before anyone at overtime, however senior", async () => {
+    use([
+      staff({ id: "senior-overtime", departmentIds: ["dept-er"], seniorityHours: 30000, assigned: [hoursBefore(16, 8)] }),
+      staff({ id: "junior-straight", departmentIds: ["dept-er"], seniorityHours: 100 }),
+      staff({ id: "other-unit-straight", departmentIds: ["dept-icu"], seniorityHours: 50 }),
+    ]);
+    await startCalloutCampaign(state.shift.id);
+    expect(reachedInTier(1)).toEqual(["junior-straight"]);
+    await advanceCampaignTier(state.shift.id, SCHEDULER);
+    expect(reachedInTier(2)).toEqual(["other-unit-straight"]);
+    await advanceCampaignTier(state.shift.id, SCHEDULER);
+    expect(reachedInTier(3)).toEqual(["senior-overtime"]);
+  });
+
+  it("says in the app when it would be overtime", async () => {
+    await startCalloutCampaign(state.shift.id);
+    await advanceCampaignTier(state.shift.id, SCHEDULER);
+    await advanceCampaignTier(state.shift.id, SCHEDULER);
+    const offer = (id: string) => state.notifications.find((n) => n.userId === id)!.message;
+    expect(offer("tier3-nurse")).toContain("It would be overtime for you.");
+    expect(offer("tier1-nurse")).not.toContain("overtime");
+  });
+
+  it("never offers it to someone already working at that time", async () => {
+    use([
+      staff({ id: "free", departmentIds: ["dept-er"] }),
+      staff({ id: "working", departmentIds: ["dept-er"], assigned: [hoursBefore(4, -4)] }),
+    ]);
+    await startCalloutCampaign(state.shift.id);
+    await advanceCampaignTier(state.shift.id, SCHEDULER);
+    expect(new Set(state.attempts.map((a) => a.userId))).toEqual(new Set(["free"]));
+  });
+
+  it("doesn't contact someone again when a new shift moves them to the overtime tier", async () => {
+    await startCalloutCampaign(state.shift.id);
+    state.staff = state.staff.map((s) => (s.id === "tier1-nurse" ? { ...s, assigned: [hoursBefore(16, 8)] } : s));
+    await advanceCampaignTier(state.shift.id, SCHEDULER);
+    await advanceCampaignTier(state.shift.id, SCHEDULER);
+    expect(reachedInTier(3)).toEqual(["tier3-nurse"]);
   });
 });
 
