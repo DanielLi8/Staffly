@@ -152,7 +152,8 @@ export async function loadTierCandidates(shift: {
   roleNeeded: string;
 }): Promise<(TierCandidate & OutreachRecipient)[]> {
   const staff = await db.user.findMany({
-    where: { role: "STAFF" },
+    // A deactivated account is never called out.
+    where: { role: "STAFF", deactivatedAt: null },
     select: {
       id: true,
       name: true,
@@ -279,6 +280,18 @@ async function lostRace(shiftId: string): Promise<CampaignControlResult> {
 }
 
 /**
+ * The "Callout opened" activity line. It states what really happens next: with
+ * the durable timer the posting delay holds tier 1; without it tier 1 is sent
+ * immediately, and claiming a hold there was the QA-reported lie ("held for
+ * 60s" followed at once by "Tier 1 sent").
+ */
+export function calloutStartedDetails(delayed: boolean): string {
+  return delayed
+    ? `Callout opened. Tier 1 outreach is held for ${TIER1_DISPATCH_DELAY_SECONDS}s; nobody has been contacted yet.`
+    : "Callout opened. Tier 1 outreach is sent right away (no posting delay: the callout timer is not configured).";
+}
+
+/**
  * Start (or re-attach to) the cascade for a freshly posted shift.
  *
  * Tier-1 outreach is NOT sent here. The campaign opens with `tier1DispatchAt`
@@ -314,17 +327,15 @@ export async function startCalloutCampaign(shiftId: string): Promise<{ campaignI
     update: {},
   });
 
-  await logCalloutActivity(
-    shiftId,
-    shift.createdById,
-    "CALLOUT_STARTED",
-    `Callout opened. Tier 1 outreach is held for ${TIER1_DISPATCH_DELAY_SECONDS}s; nobody has been contacted yet.`
-  );
+  // The log must say what will actually happen: without Inngest nothing holds
+  // tier 1, so it goes out in the very next step below.
+  const delayed = isInngestConfigured();
+  await logCalloutActivity(shiftId, shift.createdById, "CALLOUT_STARTED", calloutStartedDetails(delayed));
 
   // Best effort: hands the timer to Inngest when it is configured.
   await sendCalloutEvent("callout/started", { shiftId, campaignId: campaign.id });
 
-  if (!isInngestConfigured()) {
+  if (!delayed) {
     await dispatchOpeningTier(shiftId, { actorId: shift.createdById, automatic: true });
   }
 
@@ -575,15 +586,18 @@ export async function markCampaignFilled(
   if (!FILLABLE.includes(campaign.status)) return { ok: false, reason: "TERMINAL" };
 
   const now = new Date();
+  // Only while the shift is still awarded: the assignee may have been
+  // deactivated (and the shift reopened) between the award and this call.
+  const stillAssigned = { status: "ASSIGNED" as const };
   // Still running: outreach ends with the fill.
   let { count } = await db.calloutCampaign.updateMany({
-    where: { shiftId, status: { in: FILLABLE }, endedAt: null },
+    where: { shiftId, status: { in: FILLABLE }, endedAt: null, shift: stillAssigned },
     data: { status: "FILLED", filledAt: now, endedAt: now },
   });
   if (count === 0) {
     // Outreach had already ended (Stop / exhaustion): keep its endedAt.
     ({ count } = await db.calloutCampaign.updateMany({
-      where: { shiftId, status: { in: FILLABLE } },
+      where: { shiftId, status: { in: FILLABLE }, shift: stillAssigned },
       data: { status: "FILLED", filledAt: now },
     }));
   }

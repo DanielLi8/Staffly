@@ -25,8 +25,9 @@ export function formatRelative(date: Date | string): string {
   return formatDistanceToNow(new Date(date), { addSuffix: true });
 }
 
-export function formatDate(date: Date | string): string {
-  return hospitalDateLong(date);
+/** "Dec 20, 2026 · 6:01 PM" - for logs, where events minutes apart must be told apart. */
+export function formatDateTime(date: Date | string): string {
+  return `${hospitalDateLong(date)} · ${hospitalTime(date)}`;
 }
 
 export function formatCalendarDay(date: Date | string): string {

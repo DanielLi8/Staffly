@@ -91,12 +91,36 @@ export async function createFixtures(tag: string, workerCount = 3): Promise<Race
   return { tag: stamp, position, departmentId: department.id, sarah, james, workers };
 }
 
-/** A shift in the fixture department, starting `hoursAhead` from now. */
+/**
+ * Default fixture shifts are spaced this far apart, so the many shifts a file
+ * gives the same few workers never overlap, never sit within a short rest of
+ * each other and never share a pay period: an award or approval in these
+ * tests is refused for a real conflict only, not for rest or hours
+ * (`checkWorkload`) the fixtures created by accident.
+ */
+const DEFAULT_SPACING_HOURS = 21 * 24;
+let defaultSlot = 0;
+
+/** Hours from now to a free slot (30 h ahead, then every 3 weeks) no other default shift will use. */
+export function freeSlotHours(): number {
+  return 30 + DEFAULT_SPACING_HOURS * defaultSlot++;
+}
+
+/**
+ * A shift in the fixture department, starting `hoursAhead` from now, or by
+ * default in the next free slot. 12 h long unless `durationHours` says otherwise.
+ */
 export async function createShift(
   f: RaceFixtures,
-  data: { status?: "OPEN" | "ASSIGNED"; assignedWorkerId?: string; hoursAhead?: number } = {}
+  data: {
+    status?: "OPEN" | "ASSIGNED";
+    assignedWorkerId?: string;
+    hoursAhead?: number;
+    durationHours?: number;
+  } = {}
 ) {
-  const startsAt = new Date(Date.now() + (data.hoursAhead ?? 30) * HOUR);
+  const hoursAhead = data.hoursAhead ?? freeSlotHours();
+  const startsAt = new Date(Date.now() + hoursAhead * HOUR);
   return db.shift.create({
     data: {
       title: `Race shift ${f.tag}`,
@@ -105,7 +129,7 @@ export async function createShift(
       roleNeeded: f.position,
       location: `race-${f.tag}`,
       startsAt,
-      endsAt: new Date(startsAt.getTime() + 12 * HOUR),
+      endsAt: new Date(startsAt.getTime() + (data.durationHours ?? 12) * HOUR),
       status: data.status ?? "OPEN",
       assignedWorkerId: data.assignedWorkerId,
       createdById: f.sarah.id,

@@ -40,7 +40,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   dbMock.shift.findUnique.mockResolvedValue(OPEN_SHIFT);
   dbMock.$transaction.mockImplementation(async (fn: (tx: typeof dbMock) => unknown) => fn(dbMock));
-  dbMock.$queryRaw.mockImplementation(async () => {
+  dbMock.$queryRaw.mockImplementation(async (strings: TemplateStringsArray) => {
+    // lockActiveAccount: the worker is active unless the user mock says otherwise.
+    if (strings.join("?").includes('FROM "User"')) {
+      const user = await dbMock.user.findUnique();
+      return user && !user.deactivatedAt ? [{ id: "worker-1" }] : [];
+    }
     const row = await dbMock.shift.findUnique();
     return row ? [{ status: row.status, endsAt: row.endsAt }] : [];
   });

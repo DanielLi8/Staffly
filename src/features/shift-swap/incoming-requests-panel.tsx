@@ -8,11 +8,9 @@ import { formatShiftRange } from "@/lib/utils";
 import { hospitalMonthDay, hospitalWeekday } from "@/lib/timezone";
 import { acceptShiftSwapRequest, rejectShiftSwapRequest, type IncomingShiftSwapRequest } from "@/app/actions/shift-swap";
 
-const KIND_LABEL = { SWAP: "Shift Swap", GIVEAWAY: "Shift Giveaway" } as const;
-
 /**
  * The targeted colleague's Accept/Reject surface for incoming Shift Swap /
- * Giveaway requests, shown on `/worker/schedule`. Accepting moves the
+ * Giveaway requests, shown on `/worker` (home) and `/worker/schedule`. Accepting moves the
  * request to PENDING_APPROVAL (the manager's queue); rejecting is terminal.
  * Neither touches `Shift.assignedWorkerId` - only an admin's approval does.
  */
@@ -54,10 +52,12 @@ export function IncomingRequestsPanel({ requests }: { requests: IncomingShiftSwa
         {requests.map((r) => {
           const disabled = isPending && pendingId === r.id;
           return (
-            <div key={r.id} className="flex items-start justify-between gap-3 p-3.5 rounded-lg border border-neutral-200 bg-white">
+            <div key={r.id} className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 p-3.5 rounded-lg border border-neutral-200 bg-white">
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-neutral-800">
-                  {r.requesterName} wants a {KIND_LABEL[r.kind]}
+                  {r.kind === "GIVEAWAY"
+                    ? `${r.requesterName} wants to give you a shift`
+                    : `${r.requesterName} wants to swap shifts with you`}
                 </p>
                 <p className="text-xs text-neutral-500 mt-0.5">
                   Their shift: {hospitalWeekday(r.giveShift.startsAt)}, {hospitalMonthDay(r.giveShift.startsAt)},{" "}
@@ -70,7 +70,7 @@ export function IncomingRequestsPanel({ requests }: { requests: IncomingShiftSwa
                   </p>
                 )}
               </div>
-              <div className="flex gap-1.5 flex-shrink-0">
+              <div className="flex gap-1.5 flex-shrink-0 [&>*]:flex-1 sm:[&>*]:flex-none">
                 <Button size="sm" onClick={() => handle("accept", r.id)} disabled={disabled} loading={disabled}>
                   Accept
                 </Button>

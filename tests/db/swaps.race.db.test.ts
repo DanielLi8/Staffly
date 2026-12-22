@@ -103,7 +103,7 @@ describe("R9: two approvals move the same shift", () => {
     for (let round = 0; round < ROUNDS; round++) {
       // A gives shift S to B; separately C offers C's shift T in exchange for S.
       const { shift: s, request: giveaway } = await pendingGiveaway(a, b);
-      const t = await createShift(f, { status: "ASSIGNED", assignedWorkerId: c.id, hoursAhead: 60 });
+      const t = await createShift(f, { status: "ASSIGNED", assignedWorkerId: c.id });
       const swap = await db.shiftSwapRequest.create({
         data: {
           requesterId: c.id,

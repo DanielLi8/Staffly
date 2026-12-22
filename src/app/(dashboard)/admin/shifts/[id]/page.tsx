@@ -9,7 +9,7 @@ import { FillDashboardPanel } from "@/features/callout/fill-dashboard";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { loadFillDashboard } from "@/lib/callout/dashboard";
-import { formatShiftDate, formatDate, formatShiftRange } from "@/lib/utils";
+import { formatShiftDate, formatDateTime, formatShiftRange } from "@/lib/utils";
 import { hospitalDateTime, hospitalMonthDay, hospitalWeekday } from "@/lib/timezone";
 import { CancelShiftButton } from "./cancel-shift-button";
 import { EditShiftTimeForm } from "./edit-shift-time-form";
@@ -189,7 +189,7 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
                           <p className="text-xs text-neutral-500">{activity.details}</p>
                         )}
                         <p className="text-xs text-neutral-500 mt-0.5">
-                          {activity.actor.name} · {formatDate(activity.createdAt)}
+                          {activity.actor.name} · {formatDateTime(activity.createdAt)}
                         </p>
                       </li>
                     ))}
@@ -267,6 +267,7 @@ function formatActivityAction(action: string): string {
     SHIFT_CREATED: "Shift created",
     UNIT_SCHEDULE_ENTERED: "Scheduled from the unit schedule",
     WORKER_ASSIGNED: "Worker assigned",
+    SHIFT_REOPENED: "Reopened - assignee deactivated",
     SHIFT_CANCELLED: "Shift cancelled",
     SHIFT_CLOSED: "Shift closed",
     SHIFT_TIME_EDITED: "Shift time edited",

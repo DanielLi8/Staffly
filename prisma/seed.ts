@@ -18,6 +18,7 @@ const prisma = new PrismaClient();
 async function main() {
   console.log("Seeding database...");
 
+  await prisma.auditLog.deleteMany();
   await prisma.notification.deleteMany();
   await prisma.calloutCampaign.deleteMany();
   await prisma.outreachAttempt.deleteMany();
@@ -93,6 +94,8 @@ async function main() {
         role: Role.STAFF,
         department: "Emergency",
         position: "Registered Nurse",
+        // Their roster title is "Lead RN"; the Team Lead tag says so too.
+        isTeamLead: true,
         hospitalId: hospital.id,
         hireDate: new Date("2016-06-01"),
         seniorityRank: 1,
@@ -110,6 +113,8 @@ async function main() {
         role: Role.STAFF,
         department: "ICU",
         position: "Registered Nurse",
+        // Their roster title is "Lead RN"; the Team Lead tag says so too.
+        isTeamLead: true,
         hospitalId: hospital.id,
         hireDate: new Date("2018-02-12"),
       },

@@ -24,15 +24,18 @@ function bidder(id: string, name: string, seniorityPosition: number): DashboardB
     status: "PENDING",
     createdAt: new Date(),
     seniorityPosition,
-    overtime: {
-      assignedHours: 0,
-      shiftHours: 12,
-      projectedHours: 12,
-      thresholdHours: 44,
-      overtimeHours: 0,
-      isOvertime: false,
+    workload: {
+      blocks: [],
+      warnings: [],
+      payType: {
+        payType: "STRAIGHT",
+        label: "Straight time",
+        overtimeHours: 0,
+        reasons: ["0 → 12 h of 75 h - pay period Dec 13-26"],
+        payPeriod: { label: "Dec 13-26", hoursBefore: 0, hoursAfter: 12, overtimeLine: 75 },
+      },
     },
-  } as DashboardBidder;
+  };
 }
 
 const priya = bidder("w5", "Priya Sharma", 1);

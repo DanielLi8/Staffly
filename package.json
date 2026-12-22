@@ -12,7 +12,8 @@
     "test:db": "vitest run --config vitest.db.config.mts",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
-    "prisma": "prisma"
+    "prisma": "prisma",
+    "db:seed": "prisma generate && ts-node --project prisma/tsconfig.json prisma/seed.ts"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
@@ -31,7 +32,7 @@
     "zod": "^3.23.8"
   },
   "prisma": {
-    "seed": "ts-node --project prisma/tsconfig.json prisma/seed.ts"
+    "seed": "pnpm run db:seed"
   },
   "devDependencies": {
     "@playwright/test": "^1.48.2",

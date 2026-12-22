@@ -12,6 +12,7 @@ import { notifyAdminsOfNewBid } from "@/lib/notifications";
 import { isCampaignTerminal } from "@/lib/callout/decide";
 import { bidAcceptance } from "@/lib/shifts/bid-window";
 import { positionMatchesRole } from "@/lib/shifts/role-match";
+import { lockActiveAccount } from "@/lib/staff/active-account";
 
 /** Where an acceptance originated. Drives the scheduler-notification wording. */
 export type BidSource = "IN_APP" | "SMS" | "VOICE";
@@ -37,7 +38,8 @@ export type SubmitBidResult =
         | "SHIFT_ENDED"
         | "INVALID_WINDOW"
         | "POSITION_MISMATCH"
-        | "CALLED_IN_SICK";
+        | "CALLED_IN_SICK"
+        | "ACCOUNT_DEACTIVATED";
     };
 
 const SOURCE_LABEL: Record<BidSource, string | null> = {
@@ -49,7 +51,7 @@ const SOURCE_LABEL: Record<BidSource, string | null> = {
 /**
  * Create or update the worker's bid on a shift and notify every admin.
  *
- * Guards (the bid window - see `bidAcceptance` - position match, partial window
+ * Guards (the bid window - see `bidAcceptance` - an active account, position match, partial window
  * within shift hours) are enforced here so a webhook cannot bypass the checks the UI applies. On a
  * guard failure this returns a typed reason instead of throwing, so webhook
  * callers can respond gracefully; the in-app action maps reasons to errors.
@@ -80,8 +82,12 @@ export async function submitBid(input: SubmitBidInput): Promise<SubmitBidResult>
 
   const worker = await db.user.findUnique({
     where: { id: input.workerId },
-    select: { name: true, position: true },
+    select: { name: true, position: true, deactivatedAt: true },
   });
+  // A deactivated account bids on no channel: its session stops working (see
+  // getSession), but SMS and IVR identify the worker by phone / signed link
+  // alone. Re-checked under a lock in the write below.
+  if (!worker || worker.deactivatedAt) return { ok: false, reason: "ACCOUNT_DEACTIVATED" };
   if (!positionMatchesRole(worker?.position, shift.roleNeeded)) {
     return { ok: false, reason: "POSITION_MISMATCH" };
   }
@@ -119,8 +125,11 @@ export async function submitBid(input: SubmitBidInput): Promise<SubmitBidResult>
   // refuses - or waits for this bid to commit and then marks it NOT_SELECTED.
   // Without the lock a bid could land PENDING on a just-awarded shift (and tell
   // every admin about a "new bid" on it). Concurrent bids share the lock freely.
+  // The worker's own row is locked first the same way, so a bid racing their
+  // deactivation either lands before it (and is withdrawn by it) or is refused.
   const writeBid = () =>
-    guardedTransaction<ShiftBid, "SHIFT_CLOSED" | "SHIFT_ENDED" | "SHIFT_NOT_FOUND">(async (tx) => {
+    guardedTransaction<ShiftBid, "SHIFT_CLOSED" | "SHIFT_ENDED" | "SHIFT_NOT_FOUND" | "ACCOUNT_DEACTIVATED">(async (tx) => {
+      if (!(await lockActiveAccount(tx, input.workerId))) throw new Rollback("ACCOUNT_DEACTIVATED");
       const [locked] = await tx.$queryRaw<{ status: ShiftStatus; endsAt: Date }[]>`
         SELECT "status", "endsAt" FROM "Shift" WHERE "id" = ${shift.id} FOR SHARE`;
       if (!locked) throw new Rollback("SHIFT_NOT_FOUND");
@@ -161,7 +170,7 @@ export async function submitBid(input: SubmitBidInput): Promise<SubmitBidResult>
   }
 
   await notifyAdminsOfNewBid({
-    workerName: worker?.name ?? "A worker",
+    workerName: worker.name,
     shift: { id: shift.id, title: shift.title },
     via: SOURCE_LABEL[input.source],
     outreachEnded: shift.campaign ? isCampaignTerminal(shift.campaign.status) : false,

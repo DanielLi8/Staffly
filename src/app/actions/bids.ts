@@ -23,7 +23,10 @@ const placeBidSchema = z.object({
  */
 export type BidActionResult = { ok: true } | { ok: false; error: string };
 
-const BID_FAILURE_MESSAGE: Record<Extract<Awaited<ReturnType<typeof submitBid>>, { ok: false }>["reason"], string> = {
+const BID_FAILURE_MESSAGE: Record<
+  Exclude<Extract<Awaited<ReturnType<typeof submitBid>>, { ok: false }>["reason"], "ACCOUNT_DEACTIVATED">,
+  string
+> = {
   SHIFT_NOT_FOUND: "This shift no longer exists.",
   SHIFT_CLOSED: "This shift is no longer accepting bids - it was just awarded or cancelled.",
   SHIFT_ENDED: "This shift has already ended.",
@@ -65,7 +68,11 @@ export async function placeBid(rawInput: unknown): Promise<BidActionResult> {
     partialEndsAt,
   });
 
-  if (!result.ok) return { ok: false, error: BID_FAILURE_MESSAGE[result.reason] };
+  if (!result.ok) {
+    // A deactivated account is an auth fault, not a routine bid failure.
+    if (result.reason === "ACCOUNT_DEACTIVATED") throw new Error("UNAUTHORIZED");
+    return { ok: false, error: BID_FAILURE_MESSAGE[result.reason] };
+  }
 
   revalidatePath(`/worker/shifts/${shiftId}`);
   revalidatePath("/worker/bids");

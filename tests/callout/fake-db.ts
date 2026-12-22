@@ -20,6 +20,7 @@ export interface FakeStaff {
   hireDate: Date | null;
   departmentIds: string[];
   availabilities: { startsAt: Date; endsAt: Date; status: AvailabilityStatus }[];
+  deactivatedAt?: Date | null;
 }
 
 export interface FakeShift {
@@ -150,8 +151,11 @@ function campaignMatches(
     currentTier?: number;
     tier1DispatchAt?: { not: null };
     pastStartReminderAt?: null;
-  }
+    shift?: { status: ShiftStatus };
+  },
+  shiftStatus?: ShiftStatus
 ): boolean {
+  if (where.shift !== undefined && shiftStatus !== where.shift.status) return false;
   if (where.shiftId !== undefined && campaign.shiftId !== where.shiftId) return false;
   if (where.status !== undefined) {
     const allowed = typeof where.status === "string" ? [where.status] : where.status.in;
@@ -191,6 +195,11 @@ export function createFakeDb(state: FakeState) {
     /** Only the shift share-lock `submitBid` takes; any other raw query is unsupported. */
     async $queryRaw(strings: TemplateStringsArray, ...values: unknown[]) {
       const sql = strings.join("?");
+      // lockActiveAccount (src/lib/staff/active-account.ts).
+      if (/FROM "User" WHERE "id" = \? AND "deactivatedAt" IS NULL FOR SHARE/.test(sql)) {
+        const u = state.staff.find((x) => x.id === values[0]);
+        return u && !u.deactivatedAt ? [{ id: u.id }] : [];
+      }
       if (!/FROM "Shift" WHERE "id" = \? FOR SHARE/.test(sql)) {
         throw new Error(`fake-db: unsupported raw query: ${sql}`);
       }
@@ -215,7 +224,7 @@ export function createFakeDb(state: FakeState) {
         };
       },
       async findMany() {
-        // Only used by the dashboard's overtime lookup, which these tests do not
+        // Only used by the dashboard's rest-and-hours lookup, which these tests do not
         // exercise; an empty result keeps the shape honest.
         return [];
       },
@@ -291,7 +300,7 @@ export function createFakeDb(state: FakeState) {
         where: Parameters<typeof campaignMatches>[1];
         data: Partial<FakeCampaign>;
       }) {
-        if (!state.campaign || !campaignMatches(state.campaign, where)) return { count: 0 };
+        if (!state.campaign || !campaignMatches(state.campaign, where, state.shift.status)) return { count: 0 };
         state.campaign = { ...state.campaign, ...data };
         return { count: 1 };
       },
@@ -300,17 +309,22 @@ export function createFakeDb(state: FakeState) {
     user: {
       async findUnique({ where }: { where: { id: string } }) {
         const s = state.staff.find((u) => u.id === where.id);
-        return s ? { name: s.name, position: s.position } : null;
+        return s ? { name: s.name, position: s.position, deactivatedAt: s.deactivatedAt ?? null } : null;
       },
-      async findFirst({ where }: { where: { phone: string } }) {
-        const s = state.staff.find((u) => u.phone === where.phone && u.phoneVerifiedAt !== null);
+      async findFirst({ where }: { where: { phone: string; deactivatedAt?: null } }) {
+        const s = state.staff.find(
+          (u) =>
+            u.phone === where.phone &&
+            u.phoneVerifiedAt !== null &&
+            (where.deactivatedAt !== null || !u.deactivatedAt)
+        );
         return s ? { id: s.id } : null;
       },
       async findMany({
         where,
         select,
       }: {
-        where: { role?: string };
+        where: { role?: string; deactivatedAt?: null };
         select: { availabilities?: { where: { startsAt: { lt: Date }; endsAt: { gt: Date } } } };
       }) {
         if (where.role === "ADMIN") return state.admins.map((id) => ({ id }));
@@ -319,7 +333,8 @@ export function createFakeDb(state: FakeState) {
           startsAt: select.availabilities.where.endsAt.gt,
           endsAt: select.availabilities.where.startsAt.lt,
         };
-        return state.staff.map((s) => ({
+        const staff = where.deactivatedAt === null ? state.staff.filter((s) => !s.deactivatedAt) : state.staff;
+        return staff.map((s) => ({
           id: s.id,
           name: s.name,
           email: s.email,

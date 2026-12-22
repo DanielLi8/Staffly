@@ -1,7 +1,14 @@
 import { db } from "./db";
 import { sendEmail, newShiftEmailHtml, assignmentEmailHtml, shiftCancelledEmailHtml } from "./email";
 import { hospitalDateTime } from "@/lib/timezone";
-import type { Shift, User } from "@prisma/client";
+import type { Shift, ShiftSwapKind, User } from "@prisma/client";
+import {
+  swapApprovalNeededCopy,
+  swapDecisionCopy,
+  swapRequestAcceptedCopy,
+  swapRequestReceivedCopy,
+  swapRequestRejectedCopy,
+} from "@/lib/shift-swap/notification-copy";
 
 const APP_URL = process.env.NEXTAUTH_URL ?? "http://localhost:3000";
 
@@ -198,8 +205,11 @@ export async function notifyWorkersOfAssignment(opts: {
   shift: Shift;
   selectedWorkerId: string;
   allBidderIds: string[];
+  /** Rest/hours warnings the admin confirmed for the selected worker (`assignWorker`). */
+  selectedWarnings?: string[];
 }): Promise<void> {
-  const { shift, selectedWorkerId, allBidderIds } = opts;
+  const { shift, selectedWorkerId, allBidderIds, selectedWarnings = [] } = opts;
+  const heads = selectedWarnings.length > 0 ? ` Heads up: ${selectedWarnings.join("; ")}.` : "";
   const shiftDate = hospitalDateTime(shift.startsAt);
 
   const workers = await db.user.findMany({
@@ -217,7 +227,7 @@ export async function notifyWorkersOfAssignment(opts: {
           type: selected ? "BID_SELECTED" : "BID_NOT_SELECTED",
           title: selected ? "You've Been Assigned!" : "Shift Filled",
           message: selected
-            ? `You were selected for ${shift.title} on ${shiftDate}.`
+            ? `You were selected for ${shift.title} on ${shiftDate}.${heads}`
             : `Another worker was selected for ${shift.title}.`,
           shiftId: shift.id,
         },
@@ -253,42 +263,33 @@ export async function notifyWorkersOfAssignment(opts: {
 export async function notifyTargetOfShiftSwapRequest(opts: {
   targetUserId: string;
   requesterName: string;
-  kind: "SWAP" | "GIVEAWAY";
+  kind: ShiftSwapKind;
   shiftDateLabel: string;
+  receiveShiftDateLabel?: string | null;
 }): Promise<void> {
-  const verb = opts.kind === "SWAP" ? "swap" : "give away";
   await db.notification.create({
-    data: {
-      userId: opts.targetUserId,
-      type: "SWAP_REQUEST_RECEIVED",
-      title: "Shift Swap Request",
-      message: `${opts.requesterName} wants to ${verb} their shift on ${opts.shiftDateLabel} with you.`,
-    },
+    data: { userId: opts.targetUserId, type: "SWAP_REQUEST_RECEIVED", ...swapRequestReceivedCopy(opts) },
   });
 }
 
 export async function notifyRequesterOfShiftSwapAccepted(opts: {
   requesterId: string;
   targetName: string;
+  kind: ShiftSwapKind;
   shiftDateLabel: string;
 }): Promise<void> {
   await db.notification.create({
-    data: {
-      userId: opts.requesterId,
-      type: "SWAP_REQUEST_ACCEPTED",
-      title: "Shift Swap Accepted",
-      message: `${opts.targetName} accepted your request for the shift on ${opts.shiftDateLabel}. Waiting on manager approval.`,
-    },
+    data: { userId: opts.requesterId, type: "SWAP_REQUEST_ACCEPTED", ...swapRequestAcceptedCopy(opts) },
   });
 }
 
 export async function notifyAdminsOfShiftSwapPendingApproval(opts: {
   requesterName: string;
   targetName: string;
-  kind: "SWAP" | "GIVEAWAY";
+  kind: ShiftSwapKind;
   shiftDateLabel: string;
 }): Promise<void> {
-  const kindLabel = opts.kind === "SWAP" ? "Shift Swap" : "Shift Giveaway";
+  const copy = swapApprovalNeededCopy(opts);
   const admins = await db.user.findMany({
     where: { role: "ADMIN" },
     select: { id: true },
@@ -296,14 +297,7 @@ export async function notifyAdminsOfShiftSwapPendingApproval(opts: {
 
   await Promise.allSettled(
     admins.map((admin) =>
-      db.notification.create({
-        data: {
-          userId: admin.id,
-          type: "SWAP_APPROVAL_NEEDED",
-          title: "Shift Swap Needs Approval",
-          message: `${kindLabel} from ${opts.requesterName} to ${opts.targetName} (shift on ${opts.shiftDateLabel}) was accepted and needs your approval.`,
-        },
-      })
+      db.notification.create({ data: { userId: admin.id, type: "SWAP_APPROVAL_NEEDED", ...copy } })
     )
   );
 }
@@ -311,15 +305,11 @@ export async function notifyAdminsOfShiftSwapPendingApproval(opts: {
 export async function notifyRequesterOfShiftSwapRejected(opts: {
   requesterId: string;
   targetName: string;
+  kind: ShiftSwapKind;
   shiftDateLabel: string;
 }): Promise<void> {
   await db.notification.create({
-    data: {
-      userId: opts.requesterId,
-      type: "SWAP_REQUEST_REJECTED",
-      title: "Shift Swap Declined",
-      message: `${opts.targetName} declined your request for the shift on ${opts.shiftDateLabel}.`,
-    },
+    data: { userId: opts.requesterId, type: "SWAP_REQUEST_REJECTED", ...swapRequestRejectedCopy(opts) },
   });
 }
 
@@ -329,19 +319,15 @@ export async function notifyPartiesOfShiftSwapDecision(opts: {
   targetUserId: string;
   approved: boolean;
   approverName: string;
-  kind: "SWAP" | "GIVEAWAY";
+  kind: ShiftSwapKind;
   shiftDateLabel: string;
 }): Promise<void> {
-  const kindLabel = opts.kind === "SWAP" ? "shift swap" : "shift giveaway";
   const type = opts.approved ? "SWAP_APPROVED" : "SWAP_DENIED";
-  const title = opts.approved ? "Shift Swap Approved" : "Shift Swap Denied";
-  const message = opts.approved
-    ? `Your ${kindLabel} for the shift on ${opts.shiftDateLabel} was approved by ${opts.approverName}.`
-    : `Your ${kindLabel} for the shift on ${opts.shiftDateLabel} was denied by ${opts.approverName}.`;
+  const copy = swapDecisionCopy(opts);
 
   await Promise.allSettled(
     [opts.requesterId, opts.targetUserId].map((userId) =>
-      db.notification.create({ data: { userId, type, title, message } })
+      db.notification.create({ data: { userId, type, ...copy } })
     )
   );
 }

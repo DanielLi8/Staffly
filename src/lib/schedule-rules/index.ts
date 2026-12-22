@@ -44,6 +44,7 @@ import type {
 
 export * from "./types";
 export { classifyPayType } from "./pay-type";
+export * from "./workload";
 export { SCHEDULE_POLICY, schedulePolicyFor, DEFAULT_MIN_REST_HOURS, type SchedulePolicy } from "./policy";
 
 const SEVERITY_ORDER: Record<Severity, number> = { BLOCK: 0, NEEDS_REASON: 1, HEADS_UP: 2 };
