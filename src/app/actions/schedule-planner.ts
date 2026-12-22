@@ -16,6 +16,7 @@ import { notifyStaffOfPostedSchedule } from "@/lib/notifications";
 import {
   createPlan,
   discardPlan,
+  fillLiveFromRotation,
   placePlannedShift,
   publishPlan,
   removePlannedShift,
@@ -25,6 +26,7 @@ import {
   type PlacePlannedResult,
   type PlanResult,
 } from "@/lib/schedule-planner/store";
+import { loadRotationEditor, type RotationEditorData } from "@/lib/schedule-planner/load";
 import { isDayKey } from "@/lib/staffing/targets";
 import { isMonthKey } from "@/lib/unit-schedule/month";
 import { MAX_REASON_LENGTH } from "@/lib/unit-schedule/place";
@@ -53,6 +55,8 @@ const placeSchema = planSchema.extend({
   replacesId: id.nullable(),
   reason: z.string().trim().max(MAX_REASON_LENGTH, `Keep the reason under ${MAX_REASON_LENGTH} characters.`).nullable(),
 });
+const personSchema = z.object({ departmentId: id, userId: id });
+const fillSchema = personSchema.extend({ from: dayKey, to: dayKey });
 const removeSchema = planSchema.extend({ id });
 
 const firstIssue = (error: z.ZodError) => error.errors[0]?.message ?? "Check the values and try again.";
@@ -79,6 +83,29 @@ export async function saveStaffRotation(raw: unknown): Promise<FillResult> {
   await requireManagedDepartment(actor, parsed.data.departmentId);
   const result = await saveRotation(actor.id, parsed.data);
   if (result.ok) revalidatePlanner();
+  return result;
+}
+
+/** One person's rotation and what the editor needs, for opening it from the unit schedule. */
+export async function getStaffRotation(raw: unknown): Promise<RotationEditorData | null> {
+  const actor = await requireActor(...SHIFT_MANAGER_ROLES);
+  const parsed = personSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  await requireManagedDepartment(actor, parsed.data.departmentId);
+  return loadRotationEditor(parsed.data.departmentId, parsed.data.userId);
+}
+
+/** Put a person on the live schedule from their saved rotation, for a range of days. */
+export async function fillFromStaffRotation(raw: unknown): Promise<FillResult> {
+  const actor = await requireActor(...SHIFT_MANAGER_ROLES);
+  const parsed = fillSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
+  await requireManagedDepartment(actor, parsed.data.departmentId);
+  const result = await fillLiveFromRotation(actor.id, parsed.data);
+  if (result.ok) {
+    revalidatePath("/admin/departments/[id]/schedule", "page");
+    revalidatePath("/admin/schedule");
+  }
   return result;
 }
 

@@ -15,6 +15,9 @@ export const MAX_ROTATION_WEEKS = 12;
 /** Wei, 2026-12-22: a full-time rotation usually runs about a month and a half. */
 export const DEFAULT_ROTATION_WEEKS = 6;
 
+/** The longest stretch filled into the live schedule in one go: the longest rotation, once through. */
+export const MAX_FILL_DAYS = MAX_ROTATION_WEEKS * 7;
+
 export interface RotationDay {
   dayIndex: number;
   templateId: string;
@@ -80,5 +83,14 @@ export function validateRotation(rotation: RotationPattern): string | null {
     }
     seen.add(d.dayIndex);
   }
+  return null;
+}
+
+/** Null when these days can be filled from a rotation, otherwise what is wrong with them. */
+export function validateFillRange(from: string, to: string, today: string): string | null {
+  if (!isDayKey(from) || !isDayKey(to)) return "Pick a first and a last day.";
+  if (to < from) return "The last day is before the first day.";
+  if (from < today) return "Pick a first day that isn't in the past.";
+  if (utcDay(to) - utcDay(from) >= MAX_FILL_DAYS) return `Fill at most ${MAX_ROTATION_WEEKS} weeks at a time.`;
   return null;
 }

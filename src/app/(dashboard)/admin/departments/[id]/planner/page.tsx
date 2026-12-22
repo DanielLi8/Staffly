@@ -11,7 +11,7 @@ import { SchedulePlanner } from "@/features/schedule-planner/schedule-planner";
 export const metadata = { title: "Schedule Planner – Staffly" };
 
 /**
- * `/admin/departments/[id]/planner?month=yyyy-MM` - build one unit's upcoming
+ * `/admin/departments/[id]/planner?period=yyyy-MM-dd` (or `?month=yyyy-MM`) - build one unit's upcoming
  * schedule: set rotations, start a draft, fill the gaps, publish.
  * An ADMIN for any unit, a MANAGER for the units they manage.
  */
@@ -20,14 +20,14 @@ export default async function SchedulePlannerPage({
   searchParams,
 }: {
   params: { id: string };
-  searchParams: { month?: string };
+  searchParams: { period?: string; month?: string };
 }) {
   const session = await getSession();
   if (!session || !canManageShifts(session.user.role)) redirect("/");
   const actor = actorFromSession(session);
   if (!(await managesDepartment(actor, params.id))) notFound();
 
-  const view = await loadPlanner(params.id, searchParams.month);
+  const view = await loadPlanner(params.id, searchParams);
   if (!view) notFound();
   const { department } = view.unit;
 

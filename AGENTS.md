@@ -167,6 +167,9 @@ This file is the project's committed home for project-intrinsic agent knowledge:
 - Every draft shift goes through `evaluateAssignment` in the `PLANNING` context against live shifts in all units, other units' drafts and the rest of this draft. A rotation day that is blocked is skipped and reported, not forced. Saving a rotation while a draft is open redraws only that person's `fromRotation` shifts.
 - Publishing re-checks everything under the usual locks and is all or nothing: conflicts come back as a list and nothing is written. It sends one `SCHEDULE_POSTED` in-app notification per person.
 - Lock order: Department, then the `SchedulePlan` row, then `lockSchedules`, User, Shift. Any new write to a draft must go through `lockDraft`.
+- The draft shows one pay period (`?period=`) by default, a month (`?month=`) as an overview; which days, and where paging stops, is `planSpan` (`span.ts`). Edge periods show days outside the draft greyed out (`inPlan`), never editable.
+- Built-in rotation templates (shifts x days x weeks each) are `pattern.ts`; `tests/schedule-planner/pattern.test.ts` runs each through the rule checker, so a new one must fit without skipped days.
+- **Live fill from a rotation** (`fillLiveFromRotation`, `FillRotationDialog`): writes ASSIGNED shifts for one person over up to 12 weeks, no notification. It never hands back a day they called in sick for or gave away, and refuses days in the unit's open draft.
 - The planner and the unit schedule entry grid share `UnitMonthTable` (`wide` = the pay period layout; put `WEEK_LINE` on your own cells where `startsNewWeek`), `PeriodNav` and `grid-parts.tsx` in `src/features/unit-schedule/`, `loadUnitDays` (any run of days) and the pay period helpers in `src/lib/unit-schedule/period.ts`. Tests: `tests/schedule-planner/`, `tests/db/schedule-planner.race.db.test.ts`, `e2e/schedule-planner.spec.ts`.
 
 ## Wording rules (QA pass)
