@@ -1,9 +1,10 @@
 /**
  * The roles a unit's staffing is counted in (decision `role-set-and-lead`):
- * RN, RPN and PSW. PSW is the Ontario term for a health care aide.
+ * RN, RPN and healthcare aide. The aide value is stored as `PSW` (the enum
+ * predates the one-name decision); people only ever see "HCA" / "Healthcare Aide".
  *
  * PURE. Maps a free-text position or `Shift.roleNeeded` label onto a counting
- * role; anything else (CNA, RT, MD, a blank position) is not counted and maps
+ * role; anything else (RT, MD, a blank position) is not counted and maps
  * to null. Those people stay schedulable through callouts - this only decides
  * which headcount column they land in.
  *
@@ -21,7 +22,7 @@ export type StaffingRole = (typeof STAFFING_ROLES)[number];
 export const STAFFING_ROLE_LABELS: Record<StaffingRole, string> = {
   RN: "Registered Nurse",
   RPN: "Registered Practical Nurse",
-  PSW: "Personal Support Worker",
+  PSW: "Healthcare Aide",
 };
 
 const ALIASES: Record<string, StaffingRole> = {
@@ -29,11 +30,8 @@ const ALIASES: Record<string, StaffingRole> = {
   rn: "RN",
   "registered practical nurse": "RPN",
   rpn: "RPN",
-  "personal support worker": "PSW",
-  psw: "PSW",
-  "health care aide": "PSW",
+  // normalizeRoleLabel folds PSW, CNA and the other old aide names into this one.
   "healthcare aide": "PSW",
-  hca: "PSW",
 };
 
 /**

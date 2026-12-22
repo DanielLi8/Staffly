@@ -2,7 +2,7 @@ import { normalizeRoleLabel } from "@/lib/shifts/role-match";
 
 /**
  * Swaps and giveaways stay within one discipline (Wei, 2026-12-22): RN to RN,
- * RPN to RPN, PSW to PSW. PURE. Compares the two people's `User.position`; a
+ * RPN to RPN, aide to aide. PURE. Compares the two people's `User.position`; a
  * missing position fails closed. The Team Lead tag is not a discipline.
  */
 export function sameDiscipline(a: string | null | undefined, b: string | null | undefined): boolean {

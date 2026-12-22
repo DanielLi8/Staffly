@@ -43,7 +43,7 @@ export default async function StaffingTargetsIndexPage() {
       <div>
         <h1 className="page-title">Staffing Targets</h1>
         <p className="mt-1 max-w-xl text-sm text-neutral-500">
-          How many RNs, RPNs and PSWs each department needs on every shift. Pick a department to change its numbers.
+          How many RNs, RPNs and healthcare aides each department needs on every shift. Pick a department to change its numbers.
         </p>
       </div>
       <ul className="grid gap-3 sm:grid-cols-2">

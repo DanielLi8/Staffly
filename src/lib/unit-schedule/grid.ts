@@ -1,7 +1,7 @@
 /**
  * The unit schedule entry grid's rows and cells. PURE: no DB, no clock.
  *
- * Nurses go down the side (grouped RN, RPN, PSW, then anyone else, by name
+ * Nurses go down the side (grouped RN, RPN, aides, then anyone else, by name
  * within a group), the month's days go across, and each cell holds that
  * person's shifts starting that hospital day.
  */
@@ -37,7 +37,7 @@ export interface UnitRow<M extends UnitMember = UnitMember> {
 
 const ROLE_ORDER = new Map<StaffingRole | null, number>(STAFFING_ROLES.map((r, i) => [r, i]));
 
-/** Members as grid rows: RN, RPN, PSW, then uncounted positions; by name within each. */
+/** Members as grid rows: RN, RPN, aides, then uncounted positions; by name within each. */
 export function buildUnitRows<M extends UnitMember>(members: readonly M[]): UnitRow<M>[] {
   return members
     .map((member) => ({ member, role: staffingRoleOf(member.position) }))

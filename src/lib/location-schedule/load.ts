@@ -15,7 +15,7 @@ import { buildLocationScheduleGrid, openShiftsByDay, type GridShift, type Locati
 export interface LocationScheduleNeeds {
   /** The department's active shift templates, in display order. */
   templates: NeedsTemplate[];
-  /** One row per template x shown role (RN, RPN, plus PSW when used), cells keyed by hospital day. */
+  /** One row per template x shown role (RN, RPN, plus aides when used), cells keyed by hospital day. */
   rows: NeedRow[];
 }
 

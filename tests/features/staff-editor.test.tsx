@@ -76,8 +76,7 @@ describe("StaffEditor", () => {
       "Choose a position",
       "Registered Nurse (RN)",
       "Registered Practical Nurse (RPN)",
-      "Personal Support Worker (PSW)",
-      "Certified Nursing Assistant (CNA)",
+      "Healthcare Aide (HCA)",
       "Respiratory Therapist (RT)",
       "Physician (MD)",
     ]);
@@ -215,7 +214,7 @@ describe("StaffEditor", () => {
     );
     fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Jordan Lee" } });
     fireEvent.change(screen.getByLabelText("Work email"), { target: { value: "jordan.lee@hospital.ca" } });
-    fireEvent.change(screen.getByLabelText("Position"), { target: { value: "Personal Support Worker" } });
+    fireEvent.change(screen.getByLabelText("Position"), { target: { value: "Healthcare Aide" } });
     addDepartment("Emergency Department");
     fireEvent.click(screen.getByRole("button", { name: "Add staff member" }));
 
@@ -226,7 +225,7 @@ describe("StaffEditor", () => {
     expect(createStaffMember).toHaveBeenCalledWith(
       expect.objectContaining({
         email: "jordan.lee@hospital.ca",
-        memberships: [{ departmentId: "dept-er", title: "PSW" }],
+        memberships: [{ departmentId: "dept-er", title: "HCA" }],
       }),
       "STAFF"
     );

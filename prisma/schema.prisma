@@ -9,7 +9,7 @@ datasource db {
 
 /// What an account may do, separate from a clinical `position`.
 enum Role {
-  /// Nurses and aides (RN, RPN, PSW...).
+  /// Nurses and aides (RN, RPN, HCA...).
   STAFF
   /// Staffing scheduler: every admin privilege, in every unit.
   ADMIN
@@ -74,7 +74,8 @@ enum AvailabilityStatus {
 }
 
 /// The roles a department's staffing targets count (captain decision
-/// role-set-and-lead). PSW is the Ontario term for a health care aide. A Lead
+/// role-set-and-lead). PSW is shown as
+/// "HCA" / "Healthcare Aide" everywhere; the stored value was kept. A Lead
 /// RN is an RN with `User.isTeamLead`, never a separate count.
 enum StaffingRole {
   RN

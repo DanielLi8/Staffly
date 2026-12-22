@@ -71,7 +71,7 @@ describe("change history lines", () => {
         action: "STAFFING_TARGET_CHANGED",
         metadata: { ...day, role: "PSW", days: ["MON", "TUE"], before: [2, 3], after: 3 },
       })
-    ).toBe("Day PSW, Mon, Tue: varied → 3");
+    ).toBe("Day HCA, Mon, Tue: varied → 3");
     expect(
       describeStaffingAudit({
         action: "STAFFING_OVERRIDE_SET",

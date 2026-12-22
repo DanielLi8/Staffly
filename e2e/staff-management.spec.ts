@@ -89,10 +89,10 @@ test("an admin adds a new hire, who sets a password and signs in; deactivating e
   await admin.waitForURL("**/admin/workers/new");
   await admin.getByLabel("Full name").fill(name);
   await admin.getByLabel("Work email").fill(email);
-  await admin.getByLabel("Position").selectOption({ label: "Personal Support Worker (PSW)" });
+  await admin.getByLabel("Position").selectOption({ label: "Healthcare Aide (HCA)" });
   await admin.getByLabel("Add to department").selectOption({ label: "Emergency Department (ER)" });
   await admin.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(admin.getByLabel("Roster title in Emergency Department")).toHaveValue("PSW");
+  await expect(admin.getByLabel("Roster title in Emergency Department")).toHaveValue("HCA");
   await admin.getByRole("button", { name: "Add staff member" }).click();
 
   await expect(admin.getByText(`${name} was added`)).toBeVisible();
@@ -108,7 +108,7 @@ test("an admin adds a new hire, who sets a password and signs in; deactivating e
   await admin.goto("/admin/workers/new");
   await admin.getByLabel("Full name").fill(name);
   await admin.getByLabel("Work email").fill(email.toUpperCase());
-  await admin.getByLabel("Position").selectOption({ label: "Personal Support Worker (PSW)" });
+  await admin.getByLabel("Position").selectOption({ label: "Healthcare Aide (HCA)" });
   await admin.getByRole("button", { name: "Add staff member" }).click();
   await expect(admin.getByText("Someone already has this email")).toBeVisible();
 
@@ -157,10 +157,10 @@ test("deactivating someone reopens their upcoming shift for bidding", async ({ b
   test.setTimeout(120_000);
   const admin = await signIn(browser, "Admin", ADMIN);
 
-  // Give Thomas Nguyen (ER PSW) an upcoming assigned shift: post, bid, award.
+  // Give Thomas Nguyen (ER aide) an upcoming assigned shift: post, bid, award.
   await admin.goto("/admin/shifts/new");
   await admin.selectOption("#departmentId", { label: "Emergency Department (ER)" });
-  await admin.selectOption("#roleNeeded", "Personal Support Worker");
+  await admin.selectOption("#roleNeeded", "Healthcare Aide");
   await admin.fill("#unit", "4B");
   await admin.fill("#location", "E2E staff page - deactivation reopens");
   await admin.getByRole("button", { name: "Submit Shift" }).click();

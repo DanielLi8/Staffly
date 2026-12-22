@@ -57,13 +57,13 @@ function form(overrides: Partial<StaffFormInput> = {}): StaffFormInput {
     name: "Jordan Lee",
     email: "jordan.lee@hospital.ca",
     employeeId: "",
-    position: "Personal Support Worker",
+    position: "Healthcare Aide",
     primaryDepartmentId: "",
     hireDate: "2026-11-02",
     seniorityRank: "",
     phone: "",
     isTeamLead: false,
-    memberships: [{ departmentId: "dept-er", title: "PSW" }],
+    memberships: [{ departmentId: "dept-er", title: "HCA" }],
     ...overrides,
   };
 }
@@ -150,13 +150,13 @@ describe("createStaffMember", () => {
       email: "jordan.lee@hospital.ca",
       password: null,
       role: "STAFF",
-      position: "Personal Support Worker",
+      position: "Healthcare Aide",
       department: "Emergency Department",
       hireDate: new Date(Date.UTC(2026, 10, 2)),
       phone: "+14165550199",
       phoneVerifiedAt: null,
       hospitalId: "h1",
-      departmentMemberships: { create: [{ departmentId: "dept-er", title: "PSW" }] },
+      departmentMemberships: { create: [{ departmentId: "dept-er", title: "HCA" }] },
     });
     // Only the hash is stored; the link carries the token that hashes to it.
     if (!result.ok) throw new Error("expected ok");
