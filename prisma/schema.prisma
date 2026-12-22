@@ -56,6 +56,7 @@ enum NotificationType {
   SWAP_APPROVED
   SWAP_DENIED
   SHIFT_SICK_CALL
+  SCHEDULE_POSTED
 }
 
 enum AvailabilityStatus {
@@ -204,9 +205,11 @@ model User {
   swapRequestsMade      ShiftSwapRequest[]       @relation("SwapRequester")
   swapRequestsReceived  ShiftSwapRequest[]       @relation("SwapTarget")
   swapRequestsApproved  ShiftSwapRequest[]       @relation("SwapApprovedBy")
-  sickCalls             SickCall[]                @relation("SickCallWorker")
-  sickCallsRecorded     SickCall[]                @relation("SickCallRecordedBy")
-  sickCallsDecided      SickCall[]                @relation("SickCallDecidedBy")
+  sickCalls             SickCall[]               @relation("SickCallWorker")
+  sickCallsRecorded     SickCall[]               @relation("SickCallRecordedBy")
+  sickCallsDecided      SickCall[]               @relation("SickCallDecidedBy")
+  rotations             StaffRotation[]
+  plannedShifts         PlannedShift[]
 
   accounts Account[]
   sessions Session[]
@@ -246,6 +249,8 @@ model Department {
   shifts         Shift[]
   availabilities Availability[]
   shiftTemplates ShiftTemplate[]
+  rotations      StaffRotation[]
+  schedulePlans  SchedulePlan[]
 }
 
 /// A department's shift definition ("D 07:00-15:00"). Minutes are on the
@@ -271,6 +276,9 @@ model ShiftTemplate {
 
   targets   StaffingTarget[]
   overrides StaffingTargetOverride[]
+
+  rotationDays  StaffRotationDay[]
+  plannedShifts PlannedShift[]
 
   @@unique([departmentId, code])
 }
@@ -663,4 +671,88 @@ model SickCall {
 
   @@index([workerId])
   @@index([status])
+}
+
+/// A person's normal repeating rotation on one unit ("Day, Day, Night, Night,
+/// off..."), used to fill a new schedule draft. Day 0 is `startsOn`, always a
+/// Sunday (pay periods start on Sundays), and the pattern repeats every
+/// `weeks` weeks in both directions. See `src/lib/schedule-planner/rotation.ts`.
+model StaffRotation {
+  id           String     @id @default(cuid())
+  departmentId String
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weeks        Int        @default(6)
+  /// Hospital day key `yyyy-MM-dd` of day 0.
+  startsOn     String
+  /// Optimistic-concurrency token: a save carries the version it opened with.
+  version      Int        @default(0)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  days StaffRotationDay[]
+
+  @@unique([departmentId, userId])
+  @@index([userId])
+}
+
+/// A working day in a rotation; a day with no row is off.
+model StaffRotationDay {
+  id         String        @id @default(cuid())
+  rotationId String
+  rotation   StaffRotation @relation(fields: [rotationId], references: [id], onDelete: Cascade)
+  /// 0 .. weeks * 7 - 1.
+  dayIndex   Int
+  templateId String
+  template   ShiftTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([rotationId, dayIndex])
+}
+
+enum SchedulePlanStatus {
+  DRAFT
+  PUBLISHED
+}
+
+/// An upcoming schedule for one unit, built as a draft and then published.
+/// Draft shifts are `PlannedShift` rows, never `Shift` rows, so no staff view,
+/// callout or count can see a draft; publishing turns them into real ASSIGNED
+/// shifts. One DRAFT per department at a time.
+model SchedulePlan {
+  id            String             @id @default(cuid())
+  departmentId  String
+  department    Department         @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  /// Hospital month keys `yyyy-MM`, inclusive.
+  firstMonth    String
+  lastMonth     String
+  status        SchedulePlanStatus @default(DRAFT)
+  createdById   String
+  publishedById String?
+  publishedAt   DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  shifts PlannedShift[]
+
+  @@index([departmentId, status])
+}
+
+model PlannedShift {
+  id           String        @id @default(cuid())
+  planId       String
+  plan         SchedulePlan  @relation(fields: [planId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Hospital day key the shift starts on.
+  date         String
+  templateId   String
+  template     ShiftTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  /// Filled in from the person's rotation (redrawn when the rotation is saved), not placed by hand.
+  fromRotation Boolean       @default(false)
+  reason       String?
+  createdAt    DateTime      @default(now())
+
+  @@unique([planId, userId, date])
+  @@index([userId, date])
 }

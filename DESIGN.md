@@ -257,6 +257,8 @@ One person's schedule (`ScheduleTimeGrid` / `ScheduleMonthGrid` in `src/features
 ### Unit schedule entry grid
 A month of one unit (`src/features/unit-schedule/`): staff grouped by role down the left, days across, shift codes as plum chips, scheduled/needed counts below. Declared availability is the tint behind each cell, in the Schedule Color Rule's colors, split left to right into one strip per shift of the unit's pattern (Day, Evening, Night). The amber ring marks two shifts in a day or a shift outside availability.
 
+The schedule planner uses the same table. Its chips say where a shift came from: pale plum with a ring for a rotation shift, solid plum for one added by hand, grey for one already on the live schedule, dashed for a usual day missing from the draft.
+
 ### Location Schedule grid (signature component)
 Roster rows down the left (sticky staff column), day columns across, one compact "Day 07:00-19:00 / Unit 4B" chip per shift; two shifts in one cell turn the cell amber. Today's column is tinted plum. Open shifts sit in their own row above the roster as dashed clinical-red chips (an unfilled slot is something wrong), and below the roster a scheduled/needed count per shift and role reads short (red tint), covered (green) or over (plum). Times never wrap inside a range ("07:00-15:00" is one unbreakable run). Month view collapses to a per-day count heatmap that links to the day, with open and people-short totals underneath.
 

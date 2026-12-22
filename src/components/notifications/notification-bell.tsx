@@ -138,6 +138,7 @@ function hrefForNotification(notification: NotificationWithShift): string {
     case "SWAP_APPROVED":
     case "SWAP_DENIED":
     case "SHIFT_SICK_CALL":
+    case "SCHEDULE_POSTED":
       return "/worker/schedule";
     default:
       break;

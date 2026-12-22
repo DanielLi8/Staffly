@@ -334,3 +334,19 @@ export async function notifyPartiesOfShiftSwapDecision(opts: {
     )
   );
 }
+
+/** One in-app note per person when a unit's upcoming schedule is published. */
+export async function notifyStaffOfPostedSchedule(opts: {
+  /** "Medical/Surgical schedule for January to February 2027". */
+  schedule: string;
+  people: { userId: string; count: number }[];
+}): Promise<void> {
+  await db.notification.createMany({
+    data: opts.people.map((p) => ({
+      userId: p.userId,
+      type: "SCHEDULE_POSTED" as const,
+      title: "New Schedule Posted",
+      message: `The ${opts.schedule} is posted. You have ${p.count} ${p.count === 1 ? "shift" : "shifts"}.`,
+    })),
+  });
+}
