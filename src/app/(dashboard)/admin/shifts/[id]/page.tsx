@@ -64,6 +64,12 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
           decidedBy: { select: { name: true } },
         },
       },
+      coversHoursOf: { select: { id: true, assignedWorker: { select: { name: true } } } },
+      hoursCoveredBy: {
+        where: { status: { not: "CANCELLED" } },
+        orderBy: { startsAt: "asc" },
+        select: { id: true, startsAt: true, endsAt: true },
+      },
       coversSickCall: { select: { shiftId: true, worker: { select: { name: true } } } },
     },
   });
@@ -146,6 +152,17 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
             </Link>
           </div>
         )}
+
+        {shift.coversHoursOf && (
+          <ShiftLinkNote href={`/admin/shifts/${shift.coversHoursOf.id}`} link="View original shift">
+            Covering hours taken off {shift.coversHoursOf.assignedWorker?.name ?? "another"}&apos;s shift.
+          </ShiftLinkNote>
+        )}
+        {shift.hoursCoveredBy.map((cover) => (
+          <ShiftLinkNote key={cover.id} href={`/admin/shifts/${cover.id}`} link="View that shift">
+            {formatShiftRange(cover.startsAt, cover.endsAt)} was posted as a new shift.
+          </ShiftLinkNote>
+        ))}
 
         {/* Workbench: the callout and its bidders on the left, where the award
             happens; the shift's facts stay in view on the right (first on phones). */}
@@ -235,6 +252,7 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
                       startsAt={shift.startsAt}
                       endsAt={shift.endsAt}
                       version={shift.version}
+                      workerName={shift.assignedWorker?.name ?? null}
                     />
                   ) : (
                     formatShiftRange(shift.startsAt, shift.endsAt)
@@ -257,6 +275,19 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
         </div>
       </div>
     </LiveRefresh>
+  );
+}
+
+/** How this shift is tied to another one. */
+function ShiftLinkNote({ href, link, children }: { href: string; link: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-800">
+      <Clock className="h-4 w-4 text-neutral-500" aria-hidden="true" />
+      <span>{children}</span>
+      <Link href={href} className="font-semibold text-primary-700 hover:text-primary-900">
+        {link}
+      </Link>
+    </div>
   );
 }
 

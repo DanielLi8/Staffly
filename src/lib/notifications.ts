@@ -1,6 +1,6 @@
 import { db } from "./db";
 import { sendEmail, newShiftEmailHtml, assignmentEmailHtml, shiftCancelledEmailHtml } from "./email";
-import { hospitalDateTime } from "@/lib/timezone";
+import { hospitalDateTime, hospitalTime } from "@/lib/timezone";
 import type { Shift, ShiftSwapKind, User } from "@prisma/client";
 import {
   swapApprovalNeededCopy,
@@ -153,6 +153,25 @@ export async function notifyWorkerOfSickCall(opts: { shift: Shift; workerId: str
       title: "Sick Call Recorded",
       message: `Your shift (${shift.title}) on ${hospitalDateTime(shift.startsAt)} was recorded as a sick call and taken off your schedule.`,
       shiftId: shift.id,
+    },
+  });
+}
+
+/** Tell a worker the hours of a shift they are on were changed. In-app only. */
+export async function notifyWorkerOfTimeChange(opts: {
+  workerId: string;
+  shift: Pick<Shift, "id" | "title">;
+  before: { startsAt: Date; endsAt: Date };
+  after: { startsAt: Date; endsAt: Date };
+}): Promise<void> {
+  const { before, after } = opts;
+  await db.notification.create({
+    data: {
+      userId: opts.workerId,
+      type: "SHIFT_TIME_CHANGED",
+      title: "Shift Hours Changed",
+      message: `Now ${hospitalDateTime(after.startsAt)} to ${hospitalTime(after.endsAt)}, was ${hospitalDateTime(before.startsAt)} to ${hospitalTime(before.endsAt)} (${opts.shift.title}).`,
+      shiftId: opts.shift.id,
     },
   });
 }

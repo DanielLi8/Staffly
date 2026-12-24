@@ -234,13 +234,19 @@ async function loadTierRecipients(shiftId: string, tier: Tier): Promise<TierReci
   // paged for the shift posted to cover them.
   // Someone contacted in another tier (or by hand, tier 0) is not contacted
   // again if their schedule, and so their tier, changed since.
-  const [declines, sickCall, contacted] = await Promise.all([
+  // Nor is whoever is on the shift these hours were taken off.
+  const [declines, sickCall, origin, contacted] = await Promise.all([
     db.shiftDecline.findMany({ where: { shiftId }, select: { userId: true } }),
     db.sickCall.findUnique({ where: { coverShiftId: shiftId }, select: { workerId: true } }),
+    db.shift.findUnique({
+      where: { id: shiftId },
+      select: { coversHoursOf: { select: { assignedWorkerId: true } } },
+    }),
     db.outreachAttempt.findMany({ where: { shiftId, tier: { not: tier } }, select: { userId: true } }),
   ]);
   const excluded = new Set([...declines, ...contacted].map((row) => row.userId));
   if (sickCall) excluded.add(sickCall.workerId);
+  if (origin?.coversHoursOf?.assignedWorkerId) excluded.add(origin.coversHoursOf.assignedWorkerId);
   return { outreachShift, recipients: roster[tier].filter((r) => !excluded.has(r.id)) };
 }
 

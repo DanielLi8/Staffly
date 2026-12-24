@@ -148,6 +148,7 @@ export async function loadFillDashboard(
       hospitalId: true,
       campaign: true,
       coversSickCall: { select: { workerId: true } },
+      coversHoursOf: { select: { assignedWorkerId: true } },
       bids: {
         include: {
           worker: {
@@ -187,10 +188,10 @@ export async function loadFillDashboard(
   const outreachAttempts = shift.outreachAttempts.filter((a) => isChannelShown(a.channel));
 
   /* --- tier rosters, so the dashboard can show reach vs. remaining pool ---- */
-  // The worker whose sick call this shift covers is never contacted (see
+  // The worker whose sick call or dropped hours this shift covers is never contacted (see
   // loadTierRecipients), so they aren't counted as left to reach either.
-  const sickWorkerId = shift.coversSickCall?.workerId;
-  const candidates = (await loadTierCandidates(shift)).filter((c) => c.id !== sickWorkerId);
+  const coveredWorkerIds = [shift.coversSickCall?.workerId, shift.coversHoursOf?.assignedWorkerId];
+  const candidates = (await loadTierCandidates(shift)).filter((c) => !coveredWorkerIds.includes(c.id));
   const roster = buildTierRoster(shift, candidates);
 
   const attemptsByUser = new Map<string, ChannelAttempt[]>();

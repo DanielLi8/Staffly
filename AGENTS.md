@@ -106,6 +106,11 @@ This file is the project's committed home for project-intrinsic agent knowledge:
 - **The cover is a NEW shift**, never the sick-call shift reopened: `SickCall.coverShiftId` links it, and it runs the normal cascade on a clean slate (the original's campaign, `OutreachAttempt` idempotency rows, bids and declines would otherwise block or skew a second callout). `SICK_CALL` is terminal like `CANCELLED` (not editable/cancellable). The sick worker is excluded from the cover's outreach in `loadTierRecipients` and from its dashboard tier counts in `loadFillDashboard`.
 - Pure rules (who can be sick-called; cover window = whole shift, or from the next quarter hour once it has started): `src/lib/sick-call/rules.ts`. Tests: `tests/sick-call/`, `tests/callout/sick-call-cover.test.ts`, races S1-S4 in `tests/db/sick-call.race.db.test.ts`.
 
+## Changing the hours of an assigned shift
+
+- `editShiftTime` with someone on the shift requires a reason (`src/lib/shifts/time-edit.ts`, pure; stored in the `SHIFT_TIME_EDITED` details), runs `checkWorkload` only when the new hours reach outside the old ones (overlap refuses, rest/hours warnings need confirming by `key`), and sends `SHIFT_TIME_CHANGED` in-app without the note. It is allowed on a shift under way or over, on purpose.
+- It returns the hours now `uncovered`; the editor then offers `postUncoveredHours` (`src/app/actions/uncovered-hours.ts`), which creates a NEW open shift linked by `Shift.coversHoursOfId` and starts its callout. Whoever is on the original is left out of that callout (`loadTierRecipients`, `loadFillDashboard`). Tests: `tests/validation/time-edit.test.ts`, `tests/db/shift-hours.race.db.test.ts`, `e2e/edit-shift-hours.spec.ts`.
+
 ## Call history (`/admin/call-history`)
 
 - The look-back log of every sick call and callout, whatever its status (ADMIN-only). `src/lib/call-history/`: `load.ts` (DB), and pure `filters.ts`/`outcome.ts`/`contacts.ts`. An entry is a sick call (id = `SickCall.id`, its cover callout folded in, never listed separately) or an ordinary callout (id = the shift's id). Ordered and date-filtered by the SHIFT's start. Tests: `tests/call-history/`, `tests/db/call-history.db.test.ts`, `e2e/call-history.spec.ts`.
