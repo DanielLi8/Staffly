@@ -21,6 +21,7 @@ import { activityLabel } from "@/lib/shifts/activity-label";
 import { LiveRefresh } from "@/features/live/live-refresh";
 import { formatLiveTopic, LIVE_POLL_INTERVAL_MS, type LiveTopic } from "@/lib/live/topics";
 import { liveRevision } from "@/lib/live/revision";
+import { RecordCallButton } from "@/features/phone-calls/record-call-button";
 import { RecordSickCallButton } from "@/features/sick-call/record-sick-call-button";
 import { SickCallCard, type SickCallCardData } from "@/features/sick-call/sick-call-card";
 import { coverShiftWindow, sickCallBlockReason } from "@/lib/sick-call/rules";
@@ -109,6 +110,12 @@ export default async function AdminShiftDetailPage({ params }: { params: { id: s
             <p className="text-sm text-neutral-500">Posted by {shift.createdBy.name}</p>
           </div>
           <div className="shrink-0 flex flex-wrap items-start justify-end gap-2">
+            {runsCallout && (
+              <RecordCallButton
+                variant="outline"
+                shift={{ id: shift.id, label: `${shift.department.name}, ${shiftWhenLabel(shift.startsAt, shift.endsAt)}` }}
+              />
+            )}
             {canRecordSickCall && shift.assignedWorker && (
               <RecordSickCallButton
                 shiftId={shift.id}

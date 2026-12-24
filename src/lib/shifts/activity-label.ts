@@ -1,4 +1,5 @@
 import { RESPONSE_ACTION } from "@/lib/outreach/response-log";
+import { PHONE_CALL_ACTION } from "@/lib/phone-calls/calls";
 import { SWAP_REASSIGNED_ACTION_LABEL } from "@/lib/shift-swap/audit";
 
 /** What an admin reads for each `ShiftActivity.action`, in the shift's activity log and the call history. */
@@ -28,6 +29,7 @@ const ACTIVITY_LABEL: Record<string, string> = {
   [RESPONSE_ACTION.BID]: "Bid received",
   [RESPONSE_ACTION.WITHDREW]: "Bid withdrawn",
   [RESPONSE_ACTION.DECLINED]: "Shift declined",
+  [PHONE_CALL_ACTION]: "Phone call",
   ...SWAP_REASSIGNED_ACTION_LABEL,
 };
 
