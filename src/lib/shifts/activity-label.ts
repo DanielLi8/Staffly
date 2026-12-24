@@ -13,6 +13,7 @@ const ACTIVITY_LABEL: Record<string, string> = {
   SHIFT_CANCELLED: "Shift cancelled",
   SHIFT_CLOSED: "Shift closed",
   SHIFT_TIME_EDITED: "Shift time edited",
+  UNCOVERED_HOURS_POSTED: "Uncovered hours posted",
   CALLOUT_STARTED: "Callout opened",
   CALLOUT_TIER1_SENT: "Tier 1 outreach sent",
   CALLOUT_ESCALATED: "Callout escalated",

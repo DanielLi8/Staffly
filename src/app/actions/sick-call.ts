@@ -15,7 +15,7 @@
  * thrown, so they don't reach the admin as an opaque production digest.
  */
 import { revalidatePath } from "next/cache";
-import { Prisma, type Shift } from "@prisma/client";
+import type { Shift } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAuth } from "@/lib/auth";
@@ -25,6 +25,7 @@ import { startCalloutCampaign } from "@/lib/callout/campaign";
 import { describeShiftConflict } from "@/lib/shifts/conflict";
 import { notifyWorkerOfSickCall } from "@/lib/notifications";
 import { SICK_CALL_MESSAGES, SICK_CALL_NOTE_MAX, coverShiftWindow, sickCallBlockReason } from "@/lib/sick-call/rules";
+import { isSmsCodeClash } from "@/lib/shifts/sms-code-clash";
 import { formatShiftRange } from "@/lib/utils";
 
 export type SickCallActionResult = { ok: true } | { ok: false; error: string };
@@ -127,13 +128,6 @@ async function describeSickCallDecision(sickCallId: string): Promise<string> {
   if (sickCall.status === "COVER_POSTED") return `A cover callout was just posted${who}.`;
   if (sickCall.status === "LEFT_UNCOVERED") return `This sick call was just left uncovered${who}.`;
   return "This sick call was just changed by someone else.";
-}
-
-/** A Postgres unique violation on `Shift.smsCode` - the only retryable clash here. */
-function isSmsCodeClash(err: unknown): boolean {
-  if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== "P2002") return false;
-  const target = err.meta?.target;
-  return Array.isArray(target) ? target.includes("smsCode") : String(target ?? "").includes("smsCode");
 }
 
 /**

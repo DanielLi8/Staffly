@@ -156,7 +156,7 @@ describe("manager", () => {
       as(manager, () =>
         editShiftTime({ shiftId: s.id, startsAt: s.startsAt, endsAt: hoursLater(s.endsAt, -4), expectedVersion: 0 })
       );
-    expect(await edit(own)).toEqual({ ok: true });
+    expect(await edit(own)).toEqual({ ok: true, uncovered: [] });
     await expect(edit(theirs)).rejects.toThrow("FORBIDDEN");
 
     expect(await as(manager, () => cancelShift(own.id, 1))).toEqual({ ok: true });

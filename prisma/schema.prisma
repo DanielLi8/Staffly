@@ -64,6 +64,7 @@ enum NotificationType {
   SWAP_APPROVED
   SWAP_DENIED
   SHIFT_SICK_CALL
+  SHIFT_TIME_CHANGED
   SCHEDULE_POSTED
 }
 
@@ -379,6 +380,11 @@ model Shift {
   sickCall             SickCall?          @relation("SickCallShift")
   /// Set when this shift was posted to cover someone else's sick call.
   coversSickCall       SickCall?          @relation("SickCallCover")
+  /// Set when this shift was posted for hours an edit took off another shift
+  /// (its nurse left early). Whoever is on that shift isn't called out for it.
+  coversHoursOfId      String?
+  coversHoursOf        Shift?             @relation("UncoveredHours", fields: [coversHoursOfId], references: [id], onDelete: SetNull)
+  hoursCoveredBy       Shift[]            @relation("UncoveredHours")
   activities           ShiftActivity[]
   outreachAttempts     OutreachAttempt[]
   phoneCalls           PhoneCall[]
@@ -395,6 +401,7 @@ model Shift {
   @@index([status])
   /// "This person's shifts around time T" - the schedule rule checker's query.
   @@index([assignedWorkerId, startsAt])
+  @@index([coversHoursOfId])
 }
 
 model ShiftBid {

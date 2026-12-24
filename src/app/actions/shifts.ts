@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { requireAuth } from "@/lib/auth";
 import { SHIFT_MANAGER_ROLES, type Actor } from "@/lib/authz";
 import { managesDepartment, requireManagedDepartment } from "@/lib/authz/managed-departments";
-import { notifyWorkersOfAssignment, notifyWorkerOfCancellation } from "@/lib/notifications";
+import { notifyWorkersOfAssignment, notifyWorkerOfCancellation, notifyWorkerOfTimeChange } from "@/lib/notifications";
 import { generateShiftCode } from "@/lib/outreach/codes";
 import { markCampaignFilled, startCalloutCampaign } from "@/lib/callout/campaign";
 import { validateShiftTimes, SHIFT_TIME_MESSAGES, type ShiftFieldErrors } from "@/lib/shifts/validation";
@@ -20,6 +20,16 @@ import { canCancelShift } from "@/lib/shift-status";
 import { confirmedWarningsNote, unconfirmedWarnings, type WorkloadIssue } from "@/lib/schedule-rules";
 import { checkWorkload, lockSchedules, workloadShiftSelect } from "@/lib/shifts/workload";
 import { awardPayNote } from "@/lib/shifts/award-pay";
+import {
+  addsHours,
+  TIME_EDIT_MESSAGES,
+  TIME_EDIT_NOTE_MAX,
+  TIME_EDIT_REASONS,
+  timeEditDetails,
+  uncoveredHours,
+  type Hours,
+  type TimeEditReason,
+} from "@/lib/shifts/time-edit";
 import { SHIFT_ROLES, canonicalRoleLabel } from "@/lib/shifts/roles";
 
 const createShiftSchema = z.object({
@@ -341,13 +351,30 @@ const editShiftTimeSchema = z.object({
   endsAt: z.coerce.date({ invalid_type_error: "Enter a valid end date and time" }),
   /** `Shift.version` when the admin opened the editor. */
   expectedVersion: z.number().int(),
+  /** Required when someone is on the shift. */
+  reason: z.enum(TIME_EDIT_REASONS.map((r) => r.value) as [TimeEditReason, ...TimeEditReason[]]).optional(),
+  note: z.string().trim().max(TIME_EDIT_NOTE_MAX).default(""),
+  confirmedWarnings: confirmedWarningsSchema.default([]),
 });
 
 export interface EditShiftTimeFailure {
   ok: false;
   fieldErrors: ShiftFieldErrors;
   formError?: string;
+  /**
+   * Set: nothing was saved, because the longer hours give the person a short
+   * rest or too many hours. Show them and resend with their `key`s.
+   */
+  warnings?: WorkloadIssue[];
 }
+
+export interface EditShiftTimeSuccess {
+  ok: true;
+  /** Hours the edit left with nobody on them, for `postUncoveredHours`. */
+  uncovered: Hours[];
+}
+
+type EditRollback = { kind: "STALE" } | { kind: "BLOCKED" | "WARNINGS"; issues: WorkloadIssue[] };
 
 /** Appended to a conflict message on the edit and cancel paths. */
 const REVIEW_AND_RETRY = "Review the latest details and try again.";
@@ -361,10 +388,13 @@ const REVIEW_AND_RETRY = "Review the latest details and try again.";
  * Optimistic concurrency: the write only lands if `Shift.version` is still the
  * one the editor was opened on, so of two admins editing the same hours the
  * second is told who changed them, rather than silently overwriting them.
+ *
+ * With someone on the shift: a reason is required, longer hours go through the
+ * same overlap/rest/hours check as an award, and the person is notified.
  */
 export async function editShiftTime(
   rawInput: unknown
-): Promise<EditShiftTimeFailure | { ok: true }> {
+): Promise<EditShiftTimeFailure | EditShiftTimeSuccess> {
   const session = await requireAuth(...SHIFT_MANAGER_ROLES);
   const actor: Actor = { id: session.user.id, role: session.user.role };
 
@@ -406,12 +436,37 @@ export async function editShiftTime(
     return { ok: false, fieldErrors: { endsAt: SHIFT_TIME_MESSAGES.endBeforeStart } };
   }
 
-  const outcome = await guardedTransaction<void, "STALE">(async (tx) => {
+  // The version check in the write means this is still who is on the shift then.
+  const workerId = shift.assignedWorkerId;
+  const { reason = null, note } = data;
+  if (workerId) {
+    if (data.startsAt.getTime() === shift.startsAt.getTime() && data.endsAt.getTime() === shift.endsAt.getTime()) {
+      return { ok: false, fieldErrors: { endsAt: TIME_EDIT_MESSAGES.unchanged } };
+    }
+    if (!reason) return { ok: false, fieldErrors: { reason: TIME_EDIT_MESSAGES.reasonRequired } };
+    if (reason === "OTHER" && !note) return { ok: false, fieldErrors: { note: TIME_EDIT_MESSAGES.noteRequired } };
+  }
+
+  const outcome = await guardedTransaction<void, EditRollback>(async (tx) => {
+    if (workerId) await lockSchedules(tx, [workerId]);
     const won = await tx.shift.updateMany({
       where: { id: shift.id, version: data.expectedVersion, status: { in: MUTABLE_STATUSES } },
       data: { startsAt: data.startsAt, endsAt: data.endsAt, version: { increment: 1 } },
     });
-    if (won.count !== 1) throw new Rollback("STALE");
+    if (won.count !== 1) throw new Rollback<EditRollback>({ kind: "STALE" });
+
+    let confirmed = "";
+    if (workerId && addsHours(shift, data)) {
+      const worker = await tx.user.findUnique({ where: { id: workerId }, select: { position: true } });
+      const target = await tx.shift.findUniqueOrThrow({ where: { id: shift.id }, select: workloadShiftSelect });
+      const check = await checkWorkload(tx, target, { userId: workerId, position: worker?.position ?? null }, "AWARD");
+      if (check.blocks.length > 0) throw new Rollback<EditRollback>({ kind: "BLOCKED", issues: check.blocks });
+      if (unconfirmedWarnings(check, data.confirmedWarnings).length > 0) {
+        throw new Rollback<EditRollback>({ kind: "WARNINGS", issues: check.warnings });
+      }
+      confirmed = confirmedWarningsNote(check.warnings);
+    }
+
     await tx.shiftActivity.create({
       data: {
         shiftId: shift.id,
@@ -419,14 +474,22 @@ export async function editShiftTime(
         action: "SHIFT_TIME_EDITED",
         // `shift` was read at the expected version and every shift write bumps
         // it, so these are exactly the times this write replaced.
-        details: `Time changed from ${formatShiftRange(shift.startsAt, shift.endsAt)} to ${formatShiftRange(data.startsAt, data.endsAt)}.`,
+        details: `${timeEditDetails(shift, data, reason, note)}${confirmed}`,
       },
     });
   });
-  if (!outcome.ok) return conflict();
+  if (!outcome.ok) {
+    const failed = outcome.result;
+    if (failed.kind === "STALE") return conflict();
+    if (failed.kind === "WARNINGS") return { ok: false, fieldErrors: {}, warnings: failed.issues };
+    const message = `Can't save these hours: ${failed.issues.map((i) => i.message).join("; ")}.`;
+    return { ok: false, fieldErrors: { endsAt: message } };
+  }
+
+  if (workerId) await notifyWorkerOfTimeChange({ workerId, shift, before: shift, after: data });
 
   revalidatePath(`/admin/shifts/${shift.id}`);
-  return { ok: true };
+  return { ok: true, uncovered: workerId ? uncoveredHours(shift, data, new Date()) : [] };
 }
 
 export type CancelShiftResult = { ok: true } | { ok: false; error: string };
