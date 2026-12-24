@@ -147,6 +147,7 @@ export async function cleanup(f: RaceFixtures | undefined): Promise<void> {
   await db.shiftSwapRequest.deleteMany({
     where: { OR: [{ requesterId: { in: userIds } }, { targetUserId: { in: userIds } }] },
   });
+  await db.phoneCall.deleteMany({ where: { recordedById: { in: userIds } } });
   await db.shift.deleteMany({ where: { id: { in: shiftIds } } });
   await db.user.deleteMany({ where: { id: { in: userIds } } });
   await db.department.delete({ where: { id: f.departmentId } });

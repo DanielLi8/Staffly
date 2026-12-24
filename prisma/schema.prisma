@@ -217,6 +217,8 @@ model User {
   sickCalls             SickCall[]               @relation("SickCallWorker")
   sickCallsRecorded     SickCall[]               @relation("SickCallRecordedBy")
   sickCallsDecided      SickCall[]               @relation("SickCallDecidedBy")
+  phoneCallsReceived    PhoneCall[]              @relation("PhoneCallStaff")
+  phoneCallsRecorded    PhoneCall[]              @relation("PhoneCallRecordedBy")
   rotations             StaffRotation[]
   plannedShifts         PlannedShift[]
 
@@ -379,6 +381,7 @@ model Shift {
   coversSickCall       SickCall?          @relation("SickCallCover")
   activities           ShiftActivity[]
   outreachAttempts     OutreachAttempt[]
+  phoneCalls           PhoneCall[]
   declines             ShiftDecline[]
   campaign             CalloutCampaign?
   swapRequestsGiven    ShiftSwapRequest[] @relation("SwapGiveShift")
@@ -497,6 +500,39 @@ model ShiftActivity {
   createdAt DateTime @default(now())
 
   @@index([shiftId])
+  /// The daily log reads one day at a time.
+  @@index([createdAt])
+}
+
+enum PhoneCallResult {
+  NO_ANSWER
+  LEFT_MESSAGE
+  SAID_YES
+  SAID_NO
+  WILL_CALL_BACK
+  OTHER
+}
+
+/// A phone call a scheduler made and wrote down. A note only: "said yes" never
+/// bids for or assigns anyone. See `src/lib/phone-calls/`.
+model PhoneCall {
+  id           String          @id @default(cuid())
+  staffId      String
+  staff        User            @relation("PhoneCallStaff", fields: [staffId], references: [id], onDelete: Cascade)
+  /// The shift it was about, if any.
+  shiftId      String?
+  shift        Shift?          @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  recordedById String
+  recordedBy   User            @relation("PhoneCallRecordedBy", fields: [recordedById], references: [id])
+  result       PhoneCallResult
+  note         String?
+  /// When the call was made, as the scheduler entered it.
+  calledAt     DateTime
+  createdAt    DateTime        @default(now())
+
+  @@index([calledAt])
+  @@index([shiftId])
+  @@index([staffId])
 }
 
 model Availability {
@@ -612,6 +648,7 @@ model AuditLog {
   createdAt  DateTime @default(now())
 
   @@index([hospitalId, createdAt])
+  @@index([createdAt])
   @@index([targetType, targetId])
 }
 
